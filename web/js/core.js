@@ -368,9 +368,9 @@
       const dx = Math.cos(a) * st.shadowLen, dy = Math.sin(a) * st.shadowLen;
       const sp = st.shadow === 'long' ? sweep(polys, dx, dy) : move(polys, dx, dy);
       const op = st.shadowOpacity < 1 ? ` fill-opacity="${st.shadowOpacity}"` : '';
-      inner += `<path d="${pathD(sp)}" fill-rule="evenodd" fill="${st.shadowColor}"${op}/>`;
+      inner += `<path d="${pathD(sp)}" fill="${st.shadowColor}"${op}/>`;
     }
-    inner += `<path d="${pathD(polys)}" fill-rule="evenodd" fill="${st.color}"/>`;
+    inner += `<path d="${pathD(polys)}" fill="${st.color}"/>`;
     body += `<g${clipAttr}>${inner}</g>`;
     const bg = o.background ? `<rect x="${r2(vb[0])}" y="${r2(vb[1])}" width="${r2(vb[2])}" height="${r2(vb[3])}" fill="${o.background}"/>` : '';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(r2).join(' ')}"${wh}>${defs}${bg}${body}</svg>`;

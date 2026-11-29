@@ -63,16 +63,29 @@
   };
 
   let state = {
-    tab: 'icons', family: 'Iris', designer: '', license: 'SIL Open Font License 1.1',
-    icon: { style: {}, sel: 'heart', cat: '' },
-    type: { style: {}, previewWeight: 400, text: 'Iris Hamburgefonts\n0123456789' },
+    tab: 'icons', family: 'Iris', designer: '', license: 'SIL Open Font License 1.1', theme: 'auto',
+    icon: { style: {}, sel: 'heart', cat: '', preset: 'Default' },
+    type: { style: {}, previewWeight: 400, text: 'Iris Hamburgefonts\n0123456789', preset: 'Sans (geometric)' },
   };
   try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); state = Object.assign(state, s); } catch (e) {}
   const T = () => state[state.tab === 'icons' ? 'icon' : 'type'];
-  const iconStyle = () => C.withDefaults(state.icon.style);
+  function getEffectiveTheme() {
+    const t = state.theme || 'auto';
+    if (t === 'dark') return 'dark';
+    if (t === 'light') return 'light';
+    return (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  function defaultInkColor() {
+    return getEffectiveTheme() === 'dark' ? '#e5e7eb' : '#111827';
+  }
+  const iconStyle = () => {
+    const st = C.withDefaults(state.icon.style);
+    if (!state.icon.style.color) st.color = defaultInkColor();
+    return st;
+  };
   const typeStyle = () => {
     const wc = C.WEIGHT_CLASSES.find((w) => w.n === +state.type.previewWeight) || C.WEIGHT_CLASSES[3];
-    return C.withDefaults(Object.assign({}, state.type.style, { weight: wc.w, color: '#111827', badge: 'none', shadow: 'none' }));
+    return C.withDefaults(Object.assign({}, state.type.style, { weight: wc.w, color: defaultInkColor(), badge: 'none', shadow: 'none' }));
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -91,13 +104,23 @@
     const isIcons = state.tab === 'icons';
     const st = isIcons ? iconStyle() : C.withDefaults(state.type.style);
     const presets = isIcons ? ICON_PRESETS : TYPE_PRESETS;
+    const currPreset = T().preset || Object.keys(presets)[0];
     const groups = isIcons ? [['Shape', ICON_SHAPE], ['Badge', BADGE], ['Flat shadow', SHADOW]] : [['Shape', TYPE_SHAPE], ['Serifs', TYPE_SERIF]];
-    let html = `<fieldset><legend>${isIcons ? 'Preset' : 'Style preset'}</legend><div class="row"><select id="preset">${Object.keys(presets).map((p) => `<option>${p}</option>`).join('')}</select><button class="b" id="reset">Reset</button></div></fieldset>`;
+    let html = `<fieldset><legend>${isIcons ? 'Preset' : 'Style preset'}</legend><div class="row"><select id="preset">${Object.keys(presets).map((p) => `<option${p === currPreset ? ' selected' : ''}>${p}</option>`).join('')}</select><button class="b" id="reset">Reset</button></div></fieldset>`;
     if (!isIcons) html += `<fieldset><legend>Preview only</legend><div class="row"><label for="pw">Weight</label><select id="pw">${C.WEIGHT_CLASSES.map((w) => `<option value="${w.n}"${w.n === +state.type.previewWeight ? ' selected' : ''}>${w.n} ${w.name}</option>`).join('')}</select></div><p class="msg">Export always includes all 9 weights.</p></fieldset>`;
     html += groups.map(([n, defs]) => `<fieldset><legend>${n}</legend>${defs.map((d) => control(d, st)).join('')}</fieldset>`).join('');
     $('#controls').innerHTML = html;
-    $('#preset').onchange = (e) => { T().style = Object.assign({}, presets[e.target.value]); renderAll(); };
-    $('#reset').onclick = () => { T().style = {}; renderAll(); };
+    $('#preset').onchange = (e) => {
+      const p = e.target.value;
+      T().preset = p;
+      T().style = Object.assign({}, presets[p]);
+      renderAll();
+    };
+    $('#reset').onclick = () => {
+      T().preset = Object.keys(presets)[0];
+      T().style = {};
+      renderAll();
+    };
     if (!isIcons) $('#pw').onchange = (e) => { state.type.previewWeight = +e.target.value; refresh(); };
     for (const defs of groups.map((g) => g[1])) for (const d of defs) {
       const el = $('#c-' + d.k);
@@ -358,6 +381,36 @@
     }
     renderAll();
   }
+  function updateThemeUI() {
+    const t = state.theme || 'auto';
+    const btn = $('#theme-btn');
+    if (t === 'auto') {
+      document.documentElement.removeAttribute('data-theme');
+      if (btn) btn.textContent = '🌓 Auto';
+    } else if (t === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      if (btn) btn.textContent = '🌙 Dark';
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      if (btn) btn.textContent = '☀️ Light';
+    }
+  }
+  const themeBtn = $('#theme-btn');
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = state.theme || 'auto';
+      state.theme = cur === 'auto' ? 'dark' : cur === 'dark' ? 'light' : 'auto';
+      updateThemeUI();
+      refresh();
+      save();
+    };
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (!state.theme || state.theme === 'auto') refresh();
+      });
+    }
+  }
+  updateThemeUI();
   $('#cat').innerHTML = '<option value="">All categories</option>' + CATS.map((c) => `<option>${c}</option>`).join('');
   $('#cat').value = state.icon.cat || '';
   $('#cat').onchange = (e) => { state.icon.cat = e.target.value; renderCatBar(); refresh(); };
