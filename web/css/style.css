@@ -21,6 +21,11 @@ legend{font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.0
 .row input[type=range]{width:100%}
 .row select,.row input[type=color],.row input[type=text]{width:100%;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
 .row input[type=color]{height:28px;padding:2px}
+.cat-bar{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px;scrollbar-width:thin}
+.cat-pill{border:1px solid var(--line);background:var(--bg);color:var(--mute);padding:4px 10px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all .15s}
+.cat-pill:hover{border-color:var(--acc);color:var(--ink)}
+.cat-pill.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.cat-pill .cnt{opacity:.7;font-size:10px;margin-left:4px}
 .hint{color:var(--mute);margin-bottom:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .grid.small{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));margin-top:14px}

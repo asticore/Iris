@@ -51,6 +51,11 @@
     ["s", [60,40],[84,62]],
     ["s", [84,40],[60,62]]
   ] },
+  "volume-xmark": { l: "Volume Xmark", t: "mute silent audio sound off disabled cross volume-mute", s: [
+    ["s", [18,40],[30,40],[48,26],[48,74],[30,60],[18,60],"z"],
+    ["s", [62,40],[82,60]],
+    ["s", [82,40],[62,60]]
+  ] },
   "film": { l: "Film", t: "movie cinema video strip reel", s: [
     ["r", 16,22,68,56,0],
     ["s", [30,22],[30,78]],

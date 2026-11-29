@@ -199,28 +199,88 @@
   }
 
   // ---------- icons ----------
+  function shapeBBox(sh) {
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    const push = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
+    const t = sh[0];
+    if (t === 'c') { const [, cx, cy, r] = sh; push(cx - r, cy - r); push(cx + r, cy + r); }
+    else if (t === 'r') { const [, x, y, w, h] = sh; push(x, y); push(x + w, y + h); }
+    else {
+      const e = expand(sh.slice(1));
+      for (const [x, y] of e.pts) push(x, y);
+    }
+    const isClosed = t === 'c' || t === 'r' || sh[sh.length - 1] === 'z';
+    const areaApprox = (maxX - minX) * (maxY - minY);
+    return { minX, maxX, minY, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, isClosed, areaApprox };
+  }
+
   function iconPolys(icon, style) {
     const st = withDefaults(style);
     const solid = st.fillMode === 'solid';
     const polys = [];
-    for (const sh of icon.s) {
+
+    // In solid mode: identify inner features contained inside larger closed shapes
+    let isCutout = [];
+    if (solid && icon.s.length > 1) {
+      const boxes = icon.s.map(shapeBBox);
+      const outerCandidates = boxes
+        .map((b, i) => ({ b, i }))
+        .filter((c) => c.b.isClosed && c.b.areaApprox > 150)
+        .sort((a, b) => b.b.areaApprox - a.b.areaApprox);
+
+      isCutout = new Array(icon.s.length).fill(false);
+      for (let j = 0; j < boxes.length; j++) {
+        const bj = boxes[j];
+        for (const out of outerCandidates) {
+          if (out.i !== j && out.b.areaApprox > bj.areaApprox * 1.25) {
+            const pad = 3;
+            if (bj.cx >= out.b.minX - pad && bj.cx <= out.b.maxX + pad &&
+                bj.cy >= out.b.minY - pad && bj.cy <= out.b.maxY + pad) {
+              isCutout[j] = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    for (let si = 0; si < icon.s.length; si++) {
+      const sh = icon.s[si];
       const t = sh[0];
+      const cutout = isCutout[si] || false;
+      const polarity = cutout ? false : true;
+
       if (t === 's') {
         const e = expand(sh.slice(1));
-        polys.push(...strokePolys(e.pts, e.closed, st.weight, st.cap, st.join));
-        if (solid && e.closed && e.pts.length > 2) polys.push(orient(e.pts.map((p) => p.slice())));
+        if (solid && !cutout && e.closed && e.pts.length > 2) {
+          polys.push(orient(e.pts.map((p) => p.slice()), true));
+        } else {
+          const sp = strokePolys(e.pts, e.closed, st.weight, st.cap, st.join);
+          for (const p of sp) polys.push(orient(p, polarity));
+          if (solid && cutout && e.closed && e.pts.length > 2) {
+            polys.push(orient(e.pts.map((p) => p.slice()), false));
+          }
+        }
       } else if (t === 'f') {
         const e = expand(sh.slice(1));
-        if (e.pts.length > 2) polys.push(orient(e.pts.map((p) => p.slice())));
+        if (e.pts.length > 2) polys.push(orient(e.pts.map((p) => p.slice()), polarity));
       } else if (t === 'c') {
         const [, cx, cy, r, fill] = sh;
-        if (fill || solid) polys.push(orient(circle(cx, cy, r, 48)));
-        if (!fill) polys.push(...strokePolys(circle(cx, cy, r, 48), true, st.weight, st.cap, st.join));
+        if (cutout) {
+          polys.push(orient(circle(cx, cy, r, 48), false));
+        } else {
+          if (fill || solid) polys.push(orient(circle(cx, cy, r, 48), true));
+          if (!fill && !solid) polys.push(...strokePolys(circle(cx, cy, r, 48), true, st.weight, st.cap, st.join));
+        }
       } else if (t === 'r') {
         const [, x, y, w, h, fill] = sh;
         const rect = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-        if (fill || solid) polys.push(orient(rect.map((p) => p.slice())));
-        if (!fill) polys.push(...strokePolys(rect, true, st.weight, st.cap, st.join));
+        if (cutout) {
+          polys.push(orient(rect.map((p) => p.slice()), false));
+        } else {
+          if (fill || solid) polys.push(orient(rect.map((p) => p.slice()), true));
+          if (!fill && !solid) polys.push(...strokePolys(rect, true, st.weight, st.cap, st.join));
+        }
       }
     }
     let out = polys;
@@ -270,12 +330,26 @@
     const f = content.frame;
     let polys = content.polys;
     const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    // Calculate dynamic bounding box of actual polys to avoid clipping
+    let minX = f.x, maxX = f.x + f.w, minY = f.y, maxY = f.y + f.h;
+    for (const p of polys) {
+      for (const [px, py] of p) {
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+      }
+    }
+    const dynPad = Math.max(st.pad, Math.ceil(st.weight * 0.75) + 2);
     let vb, side = 0;
     if (st.badge !== 'none') {
-      side = Math.max(f.w, f.h) + st.badgePad * 2;
+      const iconSpan = Math.max(maxX - minX, maxY - minY, f.w, f.h);
+      side = iconSpan + st.badgePad * 2;
       vb = [cx - side / 2, cy - side / 2, side, side];
     } else {
-      vb = [f.x - st.pad, f.y - st.pad, f.w + st.pad * 2, f.h + st.pad * 2];
+      const padLeft = Math.max(dynPad, f.x - minX + 2);
+      const padRight = Math.max(dynPad, maxX - (f.x + f.w) + 2);
+      const padTop = Math.max(dynPad, f.y - minY + 2);
+      const padBottom = Math.max(dynPad, maxY - (f.y + f.h) + 2);
+      vb = [f.x - padLeft, f.y - padTop, f.w + padLeft + padRight, f.h + padTop + padBottom];
     }
     const size = o.size || 0;
     const wh = size ? ` width="${size}" height="${r2((size * vb[3]) / vb[2])}"` : '';
@@ -294,9 +368,9 @@
       const dx = Math.cos(a) * st.shadowLen, dy = Math.sin(a) * st.shadowLen;
       const sp = st.shadow === 'long' ? sweep(polys, dx, dy) : move(polys, dx, dy);
       const op = st.shadowOpacity < 1 ? ` fill-opacity="${st.shadowOpacity}"` : '';
-      inner += `<path d="${pathD(sp)}" fill="${st.shadowColor}"${op}/>`;
+      inner += `<path d="${pathD(sp)}" fill-rule="evenodd" fill="${st.shadowColor}"${op}/>`;
     }
-    inner += `<path d="${pathD(polys)}" fill="${st.color}"/>`;
+    inner += `<path d="${pathD(polys)}" fill-rule="evenodd" fill="${st.color}"/>`;
     body += `<g${clipAttr}>${inner}</g>`;
     const bg = o.background ? `<rect x="${r2(vb[0])}" y="${r2(vb[1])}" width="${r2(vb[2])}" height="${r2(vb[3])}" fill="${o.background}"/>` : '';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(r2).join(' ')}"${wh}>${defs}${bg}${body}</svg>`;
@@ -308,8 +382,9 @@
   function toFontContours(polys, mode, xShift = 0) {
     const base = mode === 'icon' ? 80 : BASELINE;
     return polys.map((p) => {
+      const isPos = area(p) >= 0;
       const q = p.map(([x, y]) => [Math.round((x + xShift) * 10), Math.round((base - y) * 10)]);
-      return orient(q, true);
+      return orient(q, isPos);
     });
   }
 

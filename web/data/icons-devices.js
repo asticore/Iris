@@ -219,6 +219,19 @@
     ["s",[30,29],[30,71]],
     ["s",[70,41],[68,56],[50,64],[30,64]]
   ] },
+  "code-commit": { l: "Code Commit", t: "git commit node revision sha history version control", s: [
+    ["c",50,50,14,0],
+    ["s",[12,50],[36,50]],
+    ["s",[64,50],[88,50]]
+  ] },
+  "code-pull-request": { l: "Code Pull Request", t: "git pr pull request merge review github version control", s: [
+    ["c",24,22,7,0],
+    ["c",24,78,7,0],
+    ["s",[24,29],[24,71]],
+    ["c",76,78,7,0],
+    ["s",[76,71],[76,34],["arc",64,34,12,12,0,-90],[48,22]],
+    ["s",[57,13],[48,22],[57,31]]
+  ] },
   "code-merge": { l: "Code Merge", t: "git merge join combine pull request", s: [
     ["c",28,20,7,0],
     ["c",72,20,7,0],

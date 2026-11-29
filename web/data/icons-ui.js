@@ -165,5 +165,69 @@
     ["r", 16,20,68,60,0],
     ["s", [16,70],[38,46],[52,62],[62,52],[84,72]],
     ["c", 66,36,6,1]
+  ] },
+  "filter": { l: "Filter", t: "funnel sort refine sift query sieve filter-alt", s: [
+    ["s", [16,20],[84,20],[58,50],[58,76],[42,86],[42,50],"z"]
+  ] },
+  "sort": { l: "Sort", t: "order arrange ascending descending up down unsorted table", s: [
+    ["f", [50,16],[74,42],[26,42],"z"],
+    ["f", [50,84],[74,58],[26,58],"z"]
+  ] },
+  "spinner": { l: "Spinner", t: "loading loader wait progress busy spin refresh indicator", s: [
+    ["s", [50,14],[50,28]],
+    ["s", [75.5,24.5],[65.6,34.4]],
+    ["s", [86,50],[72,50]],
+    ["s", [75.5,75.5],[65.6,65.6]],
+    ["s", [50,86],[50,72]],
+    ["s", [24.5,75.5],[34.4,65.6]],
+    ["s", [14,50],[28,50]],
+    ["s", [24.5,24.5],[34.4,34.4]]
+  ] },
+  "circle-notch": { l: "Circle Notch", t: "spinner loading loader wait progress ring indicator", s: [
+    ["s", ["arc", 50,50,34,34,-55,235]]
+  ] },
+  "location-dot": { l: "Location Dot", t: "map marker pin gps address place navigate map-marker map-marker-alt", s: [
+    ["s", [50,86],["arc",50,38,24,24,150,390],"z"],
+    ["c", 50,38,8,1]
+  ] },
+  "layer-group": { l: "Layer Group", t: "layers stack overlay z-index map level strata", s: [
+    ["s", [50,14],[84,30],[50,46],[16,30],"z"],
+    ["s", [16,50],[50,66],[84,50]],
+    ["s", [16,70],[50,86],[84,70]]
+  ] },
+  "ellipsis-vertical": { l: "More Vertical", t: "dots ellipsis options menu kebab vertical more ellipsis-v", s: [
+    ["c", 50,24,6,1],
+    ["c", 50,50,6,1],
+    ["c", 50,76,6,1]
+  ] },
+  "grip-vertical": { l: "Grip Vertical", t: "drag handle reorder move dots six-dots", s: [
+    ["c", 36,24,5,1], ["c", 64,24,5,1],
+    ["c", 36,50,5,1], ["c", 64,50,5,1],
+    ["c", 36,76,5,1], ["c", 64,76,5,1]
+  ] },
+  "up-right-from-square": { l: "External Link", t: "open new tab external link launch out external-link external-link-alt", s: [
+    ["s", [50,22],[20,22],[20,80],[78,80],[78,50]],
+    ["s", [48,52],[84,16]],
+    ["s", [64,16],[84,16],[84,36]]
+  ] },
+  "right-from-bracket": { l: "Sign Out", t: "logout sign out exit leave door sign-out sign-out-alt", s: [
+    ["s", [48,22],[20,22],[20,78],[48,78]],
+    ["s", [40,50],[84,50]],
+    ["s", [68,34],[84,50],[68,66]]
+  ] },
+  "link-slash": { l: "Unlink", t: "unlink broken chain disconnect detach remove", s: [
+    ["s", [42,30],[30,30],["arc",30,48,18,18,270,90],[42,66]],
+    ["s", [58,30],[70,30],["arc",70,48,18,18,270,450],[58,66]],
+    ["s", [18,16],[82,82]]
+  ] },
+  "sparkles": { l: "Sparkles", t: "ai magic stars shine wand-magic-sparkles enhance generate", s: [
+    ["s", [42,14],[50,38],[72,46],[50,54],[42,78],[34,54],[12,46],[34,38],"z"],
+    ["f", [76,12],[79,21],[88,24],[79,27],[76,36],[73,27],[64,24],[73,21],"z"],
+    ["f", [74,64],[77,71],[84,74],[77,77],[74,84],[71,77],[64,74],[71,71],"z"]
+  ] },
+  "gauge": { l: "Gauge", t: "dashboard speedometer meter performance tachometer tachometer-alt speed", s: [
+    ["s", ["arc", 50,56,36,36,150,390]],
+    ["s", [50,56],[68,36]],
+    ["c", 50,56,6,1]
   ] }
 });

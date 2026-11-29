@@ -20,7 +20,7 @@
     const m = meta || {};
     const notdef = new opentype.Glyph({ name: '.notdef', unicode: 0, advanceWidth: 600, path: new opentype.Path() });
     const font = new opentype.Font({
-      familyName: family, styleName: m.styleName || 'Regular', unitsPerEm: 1000, ascender: 800, descender: -250,
+      familyName: family, styleName: m.styleName || 'Regular', unitsPerEm: 1000, ascender: 850, descender: -350,
       designer: m.designer || '', license: m.license || '', licenseURL: m.licenseURL || '', version: m.version || 'Version 1.000',
       copyright: m.copyright || '', glyphs: [notdef].concat(glyphList),
     });
@@ -30,7 +30,8 @@
 
   // Typeface -> font. Every char in `glyphs` becomes a mapped glyph.
   function buildTypeface(family, glyphs, style, meta) {
-    const list = [new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: Math.round(34 * style.widthScale * 10), path: new opentype.Path() })];
+    const spaceAdv = Math.round((34 * style.widthScale + (style.spacing || 0)) * 10);
+    const list = [new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: spaceAdv, path: new opentype.Path() })];
     const names = {};
     for (const [ch, g] of Object.entries(glyphs)) {
       if (ch === ' ') continue;
@@ -73,11 +74,18 @@
 
   // ---- reference files (the "FontAwesome style" part) ----
   function iconCss(family, file, map) {
+    const safeFam = JSON.stringify(family);
     let css = `/* Iris icon font. Usage: <link rel="stylesheet" href="iris.css"> then <i class="iris iris-heart"></i> */\n`;
-    css += `@font-face{font-family:"${family}";src:url("${file}") format("opentype");font-weight:400;font-style:normal;font-display:block}\n`;
-    css += `.iris{font-family:"${family}";font-style:normal;font-weight:400;font-variant:normal;text-transform:none;line-height:1;display:inline-block;vertical-align:-0.125em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}\n`;
-    css += `.iris{font-size:1em;width:1em;height:1em}.iris-lg{font-size:1.5em}.iris-2x{font-size:2em}.iris-3x{font-size:3em}.iris-4x{font-size:4em}\n`;
-    css += `.iris-spin{animation:iris-spin 1s linear infinite}@keyframes iris-spin{to{transform:rotate(360deg)}}\n`;
+    css += `@font-face{font-family:${safeFam};src:url("${file}") format("opentype");font-weight:400;font-style:normal;font-display:block}\n`;
+    css += `.iris{font-family:${safeFam};font-style:normal;font-weight:400;font-variant:normal;text-transform:none;line-height:1;display:inline-block;vertical-align:-0.125em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}\n`;
+    css += `.iris{font-size:1em;width:1.25em;text-align:center}\n`;
+    css += `.iris-2xs{font-size:0.625em}.iris-xs{font-size:0.75em}.iris-sm{font-size:0.875em}.iris-lg{font-size:1.25em}.iris-xl{font-size:1.5em}.iris-2x{font-size:2em}.iris-3x{font-size:3em}.iris-4x{font-size:4em}.iris-5x{font-size:5em}.iris-10x{font-size:10em}\n`;
+    css += `.iris-fw{width:1.25em;text-align:center}\n`;
+    css += `.iris-rotate-90{transform:rotate(90deg)}.iris-rotate-180{transform:rotate(180deg)}.iris-rotate-270{transform:rotate(270deg)}.iris-flip-h{transform:scaleX(-1)}.iris-flip-v{transform:scaleY(-1)}\n`;
+    css += `.iris-spin{animation:iris-spin 1.5s linear infinite}@keyframes iris-spin{to{transform:rotate(360deg)}}\n`;
+    css += `.iris-pulse{animation:iris-spin 1s steps(8) infinite}\n`;
+    css += `.iris-border{border:0.08em solid var(--iris-border-color, currentColor);border-radius:0.1em;padding:0.2em 0.25em 0.15em}\n`;
+    css += `.iris-pull-left{float:left;margin-right:0.3em}.iris-pull-right{float:right;margin-left:0.3em}\n`;
     for (const m of map) css += `.iris-${m.name}::before{content:"\\${m.cp.toString(16)}"}\n`;
     return css;
   }

@@ -126,6 +126,10 @@
     ["s", [34,50],[66,50]],
     ["s", [34,66],[58,66]]
   ] },
+  "clipboard": { l: "Clipboard", t: "board copy paste pad memo notes blank", s: [
+    ["r", 20,20,60,68,0],
+    ["r", 36,14,28,12,1]
+  ] },
   "clipboard-check": { l: "Clipboard Check", t: "done checklist verified tasks", s: [
     ["r", 20,20,60,68,0],
     ["r", 36,14,28,12,1],
@@ -192,6 +196,12 @@
     ["s", [30,70],[30,88],[70,88],[70,70]],
     ["s", [38,26],[62,26]],
     ["c", 74,56,3,1]
+  ] },
+  "box": { l: "Box", t: "package parcel shipping carton delivery cardboard module", s: [
+    ["s", [24,18],[76,18],[86,38],[86,84],[14,84],[14,38],"z"],
+    ["s", [14,38],[86,38]],
+    ["s", [50,18],[50,38]],
+    ["r", 43,38,14,16,1]
   ] },
   "box-archive": { l: "Box Archive", t: "archive storage box stash", s: [
     ["r", 14,20,72,18,0],

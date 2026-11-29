@@ -108,15 +108,119 @@
     }
   }
 
+  // ---------- common word synonyms (FontAwesome-style search) ----------
+  const SYNONYMS = {
+    delete: ['trash', 'xmark', 'ban', 'eraser', 'circle-xmark', 'bin', 'remove', 'rubbish'],
+    remove: ['trash', 'xmark', 'minus', 'ban', 'circle-minus'],
+    close: ['xmark', 'circle-xmark', 'cross', 'cancel'],
+    cancel: ['xmark', 'circle-xmark', 'ban', 'rotate-left'],
+    settings: ['gear', 'gears', 'sliders', 'wrench', 'screwdriver', 'filter', 'tune', 'config', 'preference'],
+    config: ['gear', 'gears', 'sliders', 'screwdriver'],
+    edit: ['pen', 'pencil', 'pen-to-square', 'brush', 'paintbrush', 'write'],
+    save: ['floppy-disk', 'bookmark', 'download', 'disk'],
+    add: ['plus', 'circle-plus', 'square-plus', 'create', 'new'],
+    create: ['plus', 'circle-plus', 'square-plus', 'pen'],
+    user: ['user', 'users', 'circle-user', 'user-group', 'person', 'profile', 'account', 'avatar'],
+    profile: ['user', 'circle-user', 'id-card', 'address-card'],
+    account: ['user', 'circle-user', 'lock', 'key'],
+    sort: ['sort', 'filter', 'arrow-up-wide-short', 'arrow-down-wide-short', 'order', 'arrange'],
+    view: ['eye', 'eye-slash', 'preview', 'look', 'see'],
+    show: ['eye', 'eye-slash'],
+    hide: ['eye-slash', 'eye'],
+    loading: ['spinner', 'circle-notch', 'rotate', 'arrows-rotate', 'hourglass', 'loader', 'wait'],
+    spin: ['spinner', 'circle-notch', 'rotate'],
+    code: ['code', 'code-branch', 'code-commit', 'code-pull-request', 'code-merge', 'terminal', 'terminal-prompt', 'brackets'],
+    git: ['code-branch', 'code-commit', 'code-pull-request', 'code-merge', 'github'],
+    link: ['link', 'link-slash', 'up-right-from-square', 'chain', 'url'],
+    unlink: ['link-slash', 'link'],
+    mail: ['envelope', 'envelope-open', 'inbox', 'letter', 'send'],
+    email: ['envelope', 'envelope-open', 'inbox'],
+    warning: ['triangle-exclamation', 'circle-exclamation', 'bell', 'alert', 'danger'],
+    alert: ['bell', 'triangle-exclamation', 'circle-exclamation'],
+    info: ['circle-info', 'circle-question', 'info'],
+    help: ['circle-question', 'circle-info', 'life-ring'],
+    question: ['circle-question'],
+    lock: ['lock', 'lock-open', 'key', 'shield', 'shield-halved', 'secure'],
+    unlock: ['lock-open', 'lock', 'key'],
+    music: ['music', 'headphones', 'volume-high', 'guitar', 'compact-disc', 'audio'],
+    audio: ['volume-high', 'volume-low', 'volume-off', 'volume-xmark', 'headphones', 'microphone'],
+    sound: ['volume-high', 'volume-low', 'volume-off', 'volume-xmark', 'bell'],
+    mute: ['volume-xmark', 'volume-off', 'bell-slash', 'microphone-slash'],
+    wifi: ['wifi', 'wifi-slash', 'signal'],
+    file: ['file', 'file-lines', 'folder', 'folder-open', 'clipboard', 'document', 'page'],
+    folder: ['folder', 'folder-open', 'box-archive'],
+    copy: ['clipboard', 'copy', 'paste', 'clone'],
+    paste: ['paste', 'clipboard'],
+    cart: ['cart-shopping', 'bag-shopping', 'basket-shopping', 'shop', 'store'],
+    shop: ['cart-shopping', 'bag-shopping', 'store', 'basket-shopping'],
+    money: ['dollar-sign', 'credit-card', 'coins', 'wallet', 'money-bill', 'cash', 'pay'],
+    payment: ['credit-card', 'wallet', 'money-bill', 'coins'],
+    time: ['clock', 'stopwatch', 'hourglass', 'calendar', 'timer', 'hour'],
+    date: ['calendar', 'clock'],
+    device: ['laptop', 'desktop', 'mobile-screen', 'tablet-screen', 'computer-mouse', 'keyboard', 'phone'],
+    screen: ['desktop', 'laptop', 'tv', 'mobile-screen', 'tablet-screen'],
+    image: ['image', 'camera', 'photo', 'picture', 'file-image'],
+    photo: ['camera', 'image'],
+    location: ['location-dot', 'map', 'compass', 'pin', 'gps'],
+    map: ['location-dot', 'map', 'compass', 'navigation'],
+    pin: ['location-dot', 'thumbtack'],
+    check: ['check', 'check-double', 'circle-check', 'clipboard-check', 'shield-check'],
+    done: ['check', 'check-double', 'circle-check'],
+    star: ['star', 'bookmark', 'heart', 'award'],
+    favorite: ['heart', 'star', 'bookmark'],
+    like: ['heart', 'thumbs-up'],
+    share: ['share', 'share-nodes', 'forward'],
+    download: ['download', 'floppy-disk', 'cloud-arrow-down'],
+    upload: ['upload', 'cloud-arrow-up'],
+  };
+
+  function renderCatBar() {
+    const bar = $('#cat-bar');
+    if (!bar) return;
+    const cat = state.icon.cat || '';
+    const allCount = Object.keys(ICONS).length;
+    let html = `<button class="cat-pill${!cat ? ' on' : ''}" data-cat="">All <span class="cnt">${allCount}</span></button>`;
+    for (const c of CATS) {
+      let count = 0;
+      for (const k of Object.keys(ICONS)) if (ICONS[k].c === c) count++;
+      html += `<button class="cat-pill${cat === c ? ' on' : ''}" data-cat="${c}">${c} <span class="cnt">${count}</span></button>`;
+    }
+    bar.innerHTML = html;
+  }
+  const barEl = $('#cat-bar');
+  if (barEl) barEl.onclick = (e) => {
+    const btn = e.target.closest('.cat-pill');
+    if (!btn) return;
+    state.icon.cat = btn.dataset.cat || '';
+    $('#cat').value = state.icon.cat;
+    renderCatBar();
+    refresh();
+  };
+
   // ---------- icon grid (lazy rendered: there are hundreds) ----------
   const iconSvg = (name, size) => C.composeSvg(C.iconPolys(ICONS[name], iconStyle()), iconStyle(), { size });
   let io = null;
   const visible = new Set();
   function paintCell(el) { el.firstElementChild.innerHTML = iconSvg(el.dataset.n); el.dataset.p = state.rev; }
+  function matchToken(wordList, haystack, tok) {
+    if (tok.length >= 2 && haystack.includes(tok)) return true;
+    const syns = SYNONYMS[tok];
+    if (!syns) return false;
+    return syns.some((s) => wordList.some((w) => w === s || w.startsWith(s + '-') || w.endsWith('-' + s)));
+  }
+
   function renderIcons() {
-    const q = $('#search').value.trim().toLowerCase();
+    const rawQ = $('#search').value.trim().toLowerCase();
     const cat = state.icon.cat;
-    const names = Object.keys(ICONS).filter((n) => (!cat || ICONS[n].c === cat) && (!q || (n + ' ' + ICONS[n].l + ' ' + ICONS[n].t).toLowerCase().includes(q)));
+    const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
+    const names = Object.keys(ICONS).filter((n) => {
+      const ic = ICONS[n];
+      if (cat && ic.c !== cat) return false;
+      if (!rawQ) return true;
+      const haystack = (n + ' ' + (ic.l || '') + ' ' + (ic.t || '')).toLowerCase();
+      const wordList = haystack.split(/[\s,]+/);
+      return tokens.every((tok) => matchToken(wordList, haystack, tok));
+    });
     const sig = names.join(',') + '|' + cat;
     $('#icon-count').textContent = `${names.length} of ${Object.keys(ICONS).length} icons`;
     if (renderIcons.sig !== sig) {
@@ -127,7 +231,11 @@
         if (e.isIntersecting) { visible.add(e.target); if (e.target.dataset.p != state.rev) paintCell(e.target); } else visible.delete(e.target);
       }), { rootMargin: '300px' });
       $('#icon-grid').innerHTML = names.map((n) => `<button class="cell${n === state.icon.sel ? ' sel' : ''}" data-n="${n}" title="${ICONS[n].l}"><div class="ic"></div><span>${n}</span></button>`).join('') || '<p class="msg">No icons match.</p>';
-      $('#icon-grid').querySelectorAll('.cell').forEach((c) => io.observe(c));
+      const cells = $('#icon-grid').querySelectorAll('.cell');
+      cells.forEach((c, idx) => {
+        io.observe(c);
+        if (idx < 36) { visible.add(c); paintCell(c); }
+      });
     } else {
       visible.forEach((c) => paintCell(c));
     }
@@ -243,11 +351,17 @@
     $('#view-icons').hidden = t !== 'icons';
     $('#view-type').hidden = t !== 'type';
     $('#search-wrap').style.visibility = t === 'icons' ? 'visible' : 'hidden';
+    if (t === 'icons') {
+      renderIcons.sig = null;
+      visible.clear();
+      renderCatBar();
+    }
     renderAll();
   }
   $('#cat').innerHTML = '<option value="">All categories</option>' + CATS.map((c) => `<option>${c}</option>`).join('');
   $('#cat').value = state.icon.cat || '';
-  $('#cat').onchange = (e) => { state.icon.cat = e.target.value; refresh(); };
+  $('#cat').onchange = (e) => { state.icon.cat = e.target.value; renderCatBar(); refresh(); };
+  renderCatBar();
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
   $('#search').oninput = refresh;
   $('#type-text').oninput = (e) => { state.type.text = e.target.value; refresh(); };
