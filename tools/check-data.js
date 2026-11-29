@@ -1,6 +1,6 @@
-// Validate data files: node tools/check-data.js web/data/foo.js
+// Validate data files: node tools/check-data.js web/data/*.js
 const fs = require('fs');
-global.window = {};
+global.window = global.self = global;
 let bad = 0;
 for (const f of process.argv.slice(2)) {
   try { new Function('window', fs.readFileSync(f, 'utf8'))(global.window); }
@@ -18,9 +18,24 @@ for (const [k, g] of Object.entries(window.IRIS_GLYPHS || {})) {
   if (!num(g.w) || !Array.isArray(g.s)) { console.error('bad glyph', k); bad++; continue; }
   g.s.forEach((s) => pts(s, 'glyph ' + k));
 }
+for (const [ch, map] of Object.entries(window.IRIS_GLYPH_ALTS || {})) {
+  for (const [vName, g] of Object.entries(map)) {
+    if (!num(g.w) || !Array.isArray(g.s)) { console.error('bad alt', ch, vName); bad++; continue; }
+    g.s.forEach((s) => pts(s, 'alt ' + ch + '.' + vName));
+  }
+}
+for (const [ch, g] of Object.entries(window.IRIS_SCRIPT_GLYPHS || {})) {
+  if (!num(g.w) || !Array.isArray(g.s)) { console.error('bad script glyph', ch); bad++; continue; }
+  g.s.forEach((s) => pts(s, 'script ' + ch));
+}
 const all = {};
 const seen = {};
-for (const [setName, set] of Object.entries(window.IRIS_ICON_SETS || {})) for (const [k, ic] of Object.entries(set)) { if (all[k]) { console.error('DUP icon', k, 'in', setName, 'and', seen[k]); bad++; } all[k] = ic; seen[k] = setName; }
+for (const [setName, set] of Object.entries(window.IRIS_ICON_SETS || {})) {
+  for (const [k, ic] of Object.entries(set)) {
+    if (all[k]) { console.error('DUP icon', k, 'in', setName, 'and', seen[k]); bad++; }
+    all[k] = ic; seen[k] = setName;
+  }
+}
 for (const [k, ic] of Object.entries(Object.assign({}, window.IRIS_ICONS || {}, all))) {
   if (!/^[a-z0-9-]+$/.test(k) || !ic.l || !Array.isArray(ic.s) || !ic.s.length) { console.error('bad icon', k); bad++; continue; }
   for (const sh of ic.s) {
@@ -28,8 +43,13 @@ for (const [k, ic] of Object.entries(Object.assign({}, window.IRIS_ICONS || {}, 
     if (t === 's' || t === 'f') pts(sh.slice(1), 'icon ' + k);
     else if (t === 'c') { if (sh.length !== 5 || !sh.slice(1).every(num)) { console.error('bad circle', k); bad++; } }
     else if (t === 'r') { if (sh.length !== 6 || !sh.slice(1).every(num)) { console.error('bad rect', k); bad++; } }
-    else { console.error('bad shape type', k, t); bad++; }
+    else if (t === 'p') {
+      if (typeof sh[1] !== 'string' || !sh[1].trim() || (sh.length > 2 && !sh.slice(2).every(num))) {
+        console.error('bad path', k); bad++;
+      }
+    } else { console.error('bad shape type', k, t); bad++; }
   }
 }
-console.log('glyphs:', Object.keys(window.IRIS_GLYPHS || {}).length, 'icons:', Object.keys(all).length, bad ? 'ERRORS ' + bad : 'OK');
+const diacritics = Object.keys(window.IRIS_DIACRITIC_MAP || {}).length;
+console.log('glyphs:', Object.keys(window.IRIS_GLYPHS || {}).length, '(+' + diacritics + ' composed)', 'icons:', Object.keys(all).length, bad ? 'ERRORS ' + bad : 'OK');
 process.exit(bad ? 1 : 0);

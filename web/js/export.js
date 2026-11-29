@@ -1,4 +1,4 @@
-/* Iris exporters: fonts (opentype.js), SVG/PNG, CSS/JS reference "kit", zip bundles. */
+/* Iris exporters: fonts (opentype.js), multi-weight + Italics families, SVG/PNG, CSS/JS reference "kit", zip bundles. */
 (function (root) {
   'use strict';
   const C = root.IrisCore;
@@ -18,40 +18,103 @@
 
   function makeFont(family, glyphList, meta) {
     const m = meta || {};
+    const isItalic = Boolean(m.italic);
+    const wClass = m.weightClass || 400;
+    const isBold = wClass >= 700;
     const notdef = new opentype.Glyph({ name: '.notdef', unicode: 0, advanceWidth: 600, path: new opentype.Path() });
     const font = new opentype.Font({
-      familyName: family, styleName: m.styleName || 'Regular', unitsPerEm: 1000, ascender: 850, descender: -350,
-      designer: m.designer || '', license: m.license || '', licenseURL: m.licenseURL || '', version: m.version || 'Version 1.000',
-      copyright: m.copyright || '', glyphs: [notdef].concat(glyphList),
+      familyName: family,
+      styleName: m.styleName || (isItalic ? 'Italic' : 'Regular'),
+      unitsPerEm: 1000,
+      ascender: 850,
+      descender: -350,
+      designer: m.designer || '',
+      license: m.license || '',
+      licenseURL: m.licenseURL || '',
+      version: m.version || 'Version 1.100',
+      copyright: m.copyright || '',
+      glyphs: [notdef].concat(glyphList),
     });
-    if (m.weightClass && font.tables && font.tables.os2) font.tables.os2.usWeightClass = m.weightClass;
+    if (font.tables) {
+      if (font.tables.os2) {
+        font.tables.os2.usWeightClass = wClass;
+        let fsSel = 0;
+        if (isItalic) fsSel |= 0x01;
+        if (isBold) fsSel |= 0x20;
+        if (!isItalic && !isBold && wClass === 400) fsSel |= 0x40;
+        font.tables.os2.fsSelection = fsSel;
+      }
+      if (font.tables.head) {
+        let mac = 0;
+        if (isBold) mac |= 0x01;
+        if (isItalic) mac |= 0x02;
+        font.tables.head.macStyle = mac;
+      }
+      if (font.tables.post && isItalic) {
+        font.tables.post.italicAngle = -(m.italicAngle || 12);
+      }
+    }
     return font;
   }
 
-  // Typeface -> font. Every char in `glyphs` becomes a mapped glyph.
+  // Typeface -> font. Filters glyphs by enabledScripts if provided.
   function buildTypeface(family, glyphs, style, meta) {
-    const spaceAdv = Math.round((34 * style.widthScale + (style.spacing || 0)) * 10);
-    const list = [new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: spaceAdv, path: new opentype.Path() })];
-    const names = {};
-    for (const [ch, g] of Object.entries(glyphs)) {
-      if (ch === ' ') continue;
-      const r = C.glyphPolys(g, style);
+    const st = C.withDefaults(style);
+    const activeGlyphs = style && style.enabledScripts ? C.filterGlyphsByScripts(glyphs, style.enabledScripts) : C.filterGlyphsByScripts(glyphs);
+    const spaceAdv = Math.round(((st.monospace ? 60 : 32) * st.widthScale + (st.spacing || 0)) * 10);
+    const list = [new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: Math.max(120, spaceAdv), path: new opentype.Path() })];
+    const seenCp = new Set([0, 32]);
+    for (const [ch, g] of Object.entries(activeGlyphs)) {
+      if (!ch || ch === ' ') continue;
+      const cp = ch.codePointAt(0);
+      if (seenCp.has(cp)) continue;
+      seenCp.add(cp);
+      const r = C.glyphPolys(g, st, ch);
       const contours = C.toFontContours(r.polys, 'type');
-      names[ch] = 'uni' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
-      list.push(new opentype.Glyph({ name: names[ch], unicode: ch.codePointAt(0), advanceWidth: Math.round(r.adv * 10), path: contoursToPath(contours) }));
+      const gName = 'uni' + cp.toString(16).toUpperCase().padStart(4, '0');
+      list.push(new opentype.Glyph({ name: gName, unicode: cp, advanceWidth: Math.round(r.adv * 10), path: contoursToPath(contours) }));
     }
     return makeFont(family, list, meta);
   }
 
-  // One font per weight class (Thin..Black) from the same style.
-  function buildFamily(family, glyphs, style, meta) {
-    return C.WEIGHT_CLASSES.map((wc) => ({
-      cls: wc,
-      font: buildTypeface(family, glyphs, Object.assign({}, style, { weight: wc.w }), Object.assign({}, meta, { styleName: wc.name, weightClass: wc.n })),
-    }));
+  // Build family across selected weights (default all 9) and optional true Italics.
+  // opts: { weights: [400, 700, ...], includeItalics: true/false }
+  function buildFamily(family, glyphs, style, meta, opts) {
+    const o = opts || {};
+    const selectedWeights = Array.isArray(o.weights) && o.weights.length
+      ? C.WEIGHT_CLASSES.filter((wc) => o.weights.includes(wc.n))
+      : C.WEIGHT_CLASSES;
+    const includeItalics = Boolean(o.includeItalics);
+    const out = [];
+    for (const wc of selectedWeights) {
+      out.push({
+        cls: wc,
+        italic: false,
+        font: buildTypeface(
+          family,
+          glyphs,
+          Object.assign({}, style, { weight: wc.w, italic: false }),
+          Object.assign({}, meta, { styleName: wc.name, weightClass: wc.n, italic: false })
+        ),
+      });
+      if (includeItalics) {
+        const itStyleName = wc.n === 400 ? 'Italic' : `${wc.name} Italic`;
+        out.push({
+          cls: wc,
+          italic: true,
+          font: buildTypeface(
+            family,
+            glyphs,
+            Object.assign({}, style, { weight: wc.w, italic: true }),
+            Object.assign({}, meta, { styleName: itStyleName, weightClass: wc.n, italic: true, italicAngle: (style && style.italicAngle) || 12 })
+          ),
+        });
+      }
+    }
+    return out;
   }
 
-  // Icons -> font. PUA codepoints from U+E000.
+  // Icons -> font. PUA codepoints from U+E000. Brand icons stay 1:1 locked automatically via C.iconPolys!
   function buildIconFont(family, icons, style) {
     const list = [];
     const map = [];
@@ -89,29 +152,44 @@
     for (const m of map) css += `.iris-${m.name}::before{content:"\\${m.cp.toString(16)}"}\n`;
     return css;
   }
-  // single <script> kit: injects @font-face (base64) + classes, no extra files
+
   function kitJs(css, buf, fileLabel) {
     const inline = css.replace(/url\("[^"]+"\)/, `url(data:font/otf;base64,${b64(buf)})`);
     return `/* Iris kit (${fileLabel}) - add <script src="iris-kit.js"></script> and use <i class="iris iris-NAME"></i> */\n(function(){var s=document.createElement("style");s.setAttribute("data-iris","");s.textContent=${JSON.stringify(inline)};(document.head||document.documentElement).appendChild(s);})();\n`;
   }
-  const fileOf = (slug, wc) => `${slug}-${wc.name}.otf`;
-  function typeCss(family, slug, classes) {
-    let css = `/* ${family}: usage <link rel="stylesheet" href="${slug}.css"> then class="${slug}" and font-weight 100-900 */\n`;
-    for (const wc of classes) css += `@font-face{font-family:"${family}";src:url("${fileOf(slug, wc)}") format("opentype");font-weight:${wc.n};font-style:normal;font-display:swap}\n`;
-    return css + `.${slug}{font-family:"${family}",sans-serif}\n`;
+
+  const fileOf = (slugName, wc, italic = false) => {
+    if (italic) return wc.n === 400 ? `${slugName}-Italic.otf` : `${slugName}-${wc.name}Italic.otf`;
+    return `${slugName}-${wc.name}.otf`;
+  };
+
+  function typeCss(family, slugName, entries) {
+    const safeFam = JSON.stringify(family);
+    let css = `/* ${family}: usage <link rel="stylesheet" href="${slugName}.css"> then class="${slugName}" */\n`;
+    for (const item of entries) {
+      const wc = item.cls || item;
+      const isIt = Boolean(item.italic);
+      css += `@font-face{font-family:${safeFam};src:url("${fileOf(slugName, wc, isIt)}") format("opentype");font-weight:${wc.n};font-style:${isIt ? 'italic' : 'normal'};font-display:swap}\n`;
+    }
+    return css + `.${slugName}{font-family:${safeFam},sans-serif}\n`;
   }
-  function typeKitJs(family, slug, fam) {
+
+  function typeKitJs(family, slugName, fam) {
+    const safeFam = JSON.stringify(family);
     let css = '';
-    for (const { cls, font } of fam) css += `@font-face{font-family:"${family}";src:url(data:font/otf;base64,${b64(font.toArrayBuffer())}) format("opentype");font-weight:${cls.n};font-display:swap}`;
-    css += `.${slug}{font-family:"${family}",sans-serif}`;
-    return `/* ${family} kit (all weights) - add <script src="${slug}-kit.js"></script>, then class="${slug}" */\n(function(){var s=document.createElement("style");s.textContent=${JSON.stringify(css)};(document.head||document.documentElement).appendChild(s);})();\n`;
+    for (const { cls, italic, font } of fam) {
+      css += `@font-face{font-family:${safeFam};src:url(data:font/otf;base64,${b64(font.toArrayBuffer())}) format("opentype");font-weight:${cls.n};font-style:${italic ? 'italic' : 'normal'};font-display:swap}`;
+    }
+    css += `.${slugName}{font-family:${safeFam},sans-serif}`;
+    return `/* ${family} kit - add <script src="${slugName}-kit.js"></script>, then class="${slugName}" */\n(function(){var s=document.createElement("style");s.textContent=${JSON.stringify(css)};(document.head||document.documentElement).appendChild(s);})();\n`;
   }
 
   function iconSprite(icons, style) {
     let s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none">';
     for (const [name, ic] of Object.entries(icons)) {
       const r = C.iconPolys(ic, style);
-      s += `<symbol id="${name}" viewBox="0 0 100 100"><path d="${C.pathD(r.polys)}" fill="currentColor"/></symbol>`;
+      const d = r.svgD || C.pathD(r.polys);
+      s += `<symbol id="${name}" viewBox="0 0 100 100"><path d="${d}" fill="currentColor"/></symbol>`;
     }
     return s + '</svg>';
   }
@@ -145,11 +223,18 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  function demoHtml(kind, family, names) {
+  function demoHtml(kind, family, namesOrEntries) {
     if (kind === 'icons') {
-      return `<!doctype html><meta charset="utf-8"><title>${family} demo</title><link rel="stylesheet" href="iris.css">\n<style>body{font:16px sans-serif;padding:24px}.g{display:grid;grid-template-columns:repeat(auto-fill,120px);gap:12px}.g div{text-align:center;font-size:12px}.g i{font-size:32px;display:block;margin-bottom:6px}</style>\n<h1>${family}</h1>\n<p>Font: <code>&lt;i class="iris iris-heart"&gt;&lt;/i&gt;</code> &middot; SVG sprite: <code>&lt;svg&gt;&lt;use href="iris-sprite.svg#heart"/&gt;&lt;/svg&gt;</code></p>\n<div class="g">${names.map((n) => `<div><i class="iris iris-${n}"></i>${n}</div>`).join('')}</div>`;
+      return `<!doctype html><meta charset="utf-8"><title>${family} demo</title><link rel="stylesheet" href="iris.css">\n<style>body{font:16px sans-serif;padding:24px}.g{display:grid;grid-template-columns:repeat(auto-fill,120px);gap:12px}.g div{text-align:center;font-size:12px}.g i{font-size:32px;display:block;margin-bottom:6px}</style>\n<h1>${family}</h1>\n<p>Font: <code>&lt;i class="iris iris-heart"&gt;&lt;/i&gt;</code> &middot; SVG sprite: <code>&lt;svg&gt;&lt;use href="iris-sprite.svg#heart"/&gt;&lt;/svg&gt;</code></p>\n<div class="g">${namesOrEntries.map((n) => `<div><i class="iris iris-${n}"></i>${n}</div>`).join('')}</div>`;
     }
-    return `<!doctype html><meta charset="utf-8"><title>${family} demo</title><link rel="stylesheet" href="${slug(family)}.css">\n<body class="${slug(family)}" style="padding:24px"><h1 style="font-size:64px;font-weight:400">${family}</h1>\n${[100, 200, 300, 400, 500, 600, 700, 800, 900].map((w) => `<p style="font-size:28px;margin:6px 0;font-weight:${w}">${w} &mdash; ABCDEFGHIJKLM nopqrstuvwxyz 0123456789 .,!?&amp;@#</p>`).join('\n')}`;
+    const entries = Array.isArray(namesOrEntries) && namesOrEntries.length
+      ? namesOrEntries
+      : [100, 200, 300, 400, 500, 600, 700, 800, 900].map((n) => ({ cls: { n, name: '' }, italic: false }));
+    return `<!doctype html><meta charset="utf-8"><title>${family} specimen</title><link rel="stylesheet" href="${slug(family)}.css">\n<body class="${slug(family)}" style="padding:28px;max-width:1100px;margin:auto">\n<h1 style="font-size:64px;font-weight:400;margin:0 0 12px">${family}</h1>\n${entries.map((e) => {
+      const w = e.cls ? e.cls.n : e;
+      const it = Boolean(e.italic);
+      return `<p style="font-size:28px;margin:8px 0;font-weight:${w};font-style:${it ? 'italic' : 'normal'}"><span style="font:12px monospace;opacity:.6;display:inline-block;width:90px">${w}${it ? ' italic' : ''}</span> Hamburgefonstiv ABCDEFG abcdefg 0123456789</p>`;
+    }).join('\n')}</body>`;
   }
 
   root.IrisExport = {

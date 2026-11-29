@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Iris — tweakable icons &amp; fonts</title>
-<meta name="description" content="Open icon + alphabet base set. Restyle every icon (badges, flat shadows) and build your own free font (sans, serif, script-style) in all 9 weights, then export fonts, SVG, PNG and a FontAwesome-style reference kit.">
+<title>Iris — tweakable icons &amp; DIY font studio</title>
+<meta name="description" content="1,150+ tweakable icons &amp; 256 locked 1:1 brand logos, plus a parametric multilingual font studio (Latin, Cyrillic, Greek) with per-letter serif editing, weights &amp; italics.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -14,22 +14,38 @@
     <button role="tab" data-tab="icons" class="on">Icons</button>
     <button role="tab" data-tab="type">Typeface</button>
   </nav>
-  <span id="search-wrap" class="sw"><select id="cat" aria-label="Category"></select><input id="search" type="search" placeholder="Search icons…" aria-label="Search"></span>
+  <span id="search-wrap" class="sw"><select id="cat" aria-label="Category"></select><input id="search" type="search" placeholder="Search icons &amp; brands…" aria-label="Search"></span>
   <button id="theme-btn" class="b theme-btn" aria-label="Toggle theme">🌓 Auto</button>
-  <a class="gh" href="https://github.com/asticore/iris" target="_blank" rel="noopener">GitHub</a>
+  <a class="gh" href="https://github.com/asticore/Iris" target="_blank" rel="noopener">GitHub</a>
 </header>
 <div class="layout">
   <aside class="controls" id="controls"></aside>
   <main>
     <section id="view-icons">
       <div class="cat-bar" id="cat-bar"></div>
-      <div class="hint">Tweaks apply to <b>every</b> icon. Click one to export it, or export the whole set. <span id="icon-count"></span></div>
+      <div class="hint">Tweaks apply to standard icons; <b>Brands</b> stay locked 1:1 to official logos (badges, colors &amp; shadows still apply). <span id="icon-count"></span></div>
       <div id="icon-grid" class="grid"></div>
     </section>
     <section id="view-type" hidden>
-      <textarea id="type-text" rows="2" spellcheck="false" aria-label="Preview text">Iris Hamburgefonts
-0123456789</textarea>
+      <div class="type-bar">
+        <div class="btns tight" id="sample-bar">
+          <button class="b xs" data-sample="Iris Hamburgefonstiv&#10;ABCDEFGHIJKLM 0123456789">Sample</button>
+          <button class="b xs" data-sample="Sphinx of black quartz,&#10;judge my vow! 12345">Pangram</button>
+          <button class="b xs" data-sample="Voix ambiguë d'un cœur&#10;Straße ÆØÅ €125 £90">European</button>
+          <button class="b xs" data-sample="Съешь же ещё этих мягких&#10;французских булок АБВГДЯ">Cyrillic</button>
+          <button class="b xs" data-sample="Ξεσκεπάζω την ψυχοφθόρα&#10;βδελυγμία ΑΒΓΔΕΖΗΘΩ">Greek</button>
+        </div>
+        <div class="btns tight" id="preview-mode-bar">
+          <button class="b xs on" data-pmode="single">Single</button>
+          <button class="b xs" data-pmode="waterfall">Weights &amp; Italics</button>
+          <button class="b xs" data-pmode="compare">1:1 Reference Compare</button>
+        </div>
+      </div>
+      <textarea id="type-text" rows="2" spellcheck="false" aria-label="Preview text">Iris Hamburgefonstiv
+ABCDEFGHIJKLM 0123456789</textarea>
       <div id="type-preview" class="preview"></div>
+      <div class="cat-bar" id="script-bar"></div>
+      <div class="hint">Click any character below to edit its individual serifs, strokes, or letterform alternates in the right panel. <span id="glyph-count"></span></div>
       <div id="glyph-grid" class="grid small"></div>
     </section>
   </main>
@@ -40,6 +56,10 @@
 <script src="data/glyphs-upper.js"></script>
 <script src="data/glyphs-lower.js"></script>
 <script src="data/glyphs-misc.js"></script>
+<script src="data/glyphs-latin-ext.js"></script>
+<script src="data/glyphs-cyrillic.js"></script>
+<script src="data/glyphs-greek.js"></script>
+<script src="data/glyphs-styles.js"></script>
 <!--ICONS-->
 <script src="data/icons-animals.js"></script>
 <script src="data/icons-arrows.js"></script>
