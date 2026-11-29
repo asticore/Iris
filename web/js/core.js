@@ -218,6 +218,7 @@
     const st = withDefaults(style);
     const solid = st.fillMode === 'solid';
     const polys = [];
+    const k = 1 / (1 - Math.min(0.85, Math.max(0, st.contrast || 0)));
 
     // In solid mode: identify inner features contained inside larger closed shapes
     let isCutout = [];
@@ -255,7 +256,9 @@
         if (solid && !cutout && e.closed && e.pts.length > 2) {
           polys.push(orient(e.pts.map((p) => p.slice()), true));
         } else {
-          const sp = strokePolys(e.pts, e.closed, st.weight, st.cap, st.join);
+          const pts = k === 1 ? e.pts : e.pts.map(([x, y]) => [x, 50 + (y - 50) * k]);
+          let sp = strokePolys(pts, e.closed, st.weight, st.cap, st.join);
+          if (k !== 1) sp = xf(sp, (x, y) => [x, 50 + (y - 50) / k]);
           for (const p of sp) polys.push(orient(p, polarity));
           if (solid && cutout && e.closed && e.pts.length > 2) {
             polys.push(orient(e.pts.map((p) => p.slice()), false));
@@ -270,7 +273,13 @@
           polys.push(orient(circle(cx, cy, r, 48), false));
         } else {
           if (fill || solid) polys.push(orient(circle(cx, cy, r, 48), true));
-          if (!fill && !solid) polys.push(...strokePolys(circle(cx, cy, r, 48), true, st.weight, st.cap, st.join));
+          if (!fill && !solid) {
+            const circ = circle(cx, cy, r, 48);
+            const pts = k === 1 ? circ : circ.map(([x, y]) => [x, 50 + (y - 50) * k]);
+            let sp = strokePolys(pts, true, st.weight, st.cap, st.join);
+            if (k !== 1) sp = xf(sp, (x, y) => [x, 50 + (y - 50) / k]);
+            for (const p of sp) polys.push(orient(p, polarity));
+          }
         }
       } else if (t === 'r') {
         const [, x, y, w, h, fill] = sh;
@@ -279,11 +288,21 @@
           polys.push(orient(rect.map((p) => p.slice()), false));
         } else {
           if (fill || solid) polys.push(orient(rect.map((p) => p.slice()), true));
-          if (!fill && !solid) polys.push(...strokePolys(rect, true, st.weight, st.cap, st.join));
+          if (!fill && !solid) {
+            const pts = k === 1 ? rect : rect.map(([px, py]) => [px, 50 + (py - 50) * k]);
+            let sp = strokePolys(pts, true, st.weight, st.cap, st.join);
+            if (k !== 1) sp = xf(sp, (px, py) => [px, 50 + (py - 50) / k]);
+            for (const p of sp) polys.push(orient(p, polarity));
+          }
         }
       }
     }
     let out = polys;
+    if (st.widthScale && st.widthScale !== 1) out = xf(out, (x, y) => [50 + (x - 50) * st.widthScale, y]);
+    if (st.slant) {
+      const t = Math.tan(st.slant * RAD);
+      out = xf(out, (x, y) => [x + (50 - y) * t, y]);
+    }
     if (st.flipH) out = xf(out, (x, y) => [100 - x, y]);
     if (st.rotate) {
       const c = Math.cos(st.rotate * RAD), s = Math.sin(st.rotate * RAD);
