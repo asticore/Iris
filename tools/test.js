@@ -120,6 +120,29 @@ assert(heartDuo.secPolys.length > 0 && heartDuo.polys.some((p) => C.area(p) < 0)
 const softBadgeSvg = C.composeSvg(heartDuo, { badge: 'rounded', badgeStyle: 'soft', badgeColor: '#4f46e5', color: '#4f46e5' });
 assert(softBadgeSvg.includes('fill-opacity="0.16"'), 'soft badge renders translucent tinted pill');
 
+// 6f. Star Wars Galactic Hollow, NASA Worm, 8-Bit Pixel, LCD 7-Seg, Horizon-Cut & Overline tests
+const swHollow = C.textPolys('STAR', { sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 9.5, weight: 10 }, window.IRIS_GLYPHS);
+assert(swHollow.polys.some((p) => C.area(p) > 0) && swHollow.polys.some((p) => C.area(p) < 0), 'Star Wars Logo Hollow generates outer + inner hollow union contours');
+
+const nasaA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'nasa-worm', cap: 'round' }, 'A');
+assert.strictEqual(nasaA.strokeCount, 1, 'NASA Worm A uses single crossbar-less rounded arch');
+
+const pixA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'pixel-8bit' }, 'A');
+assert(pixA.polys.length >= 6 && pixA.polys.every((p) => p.length === 4), '8-bit pixel mode emits crisp axis-aligned pixel rectangles');
+
+const pixOcto = C.iconPolys(window.IRIS_ICONS.octopus, { fillMode: 'solid', weight: 10, pixelMode: true }, 'octopus');
+assert(pixOcto.polys.length >= 8 && pixOcto.polys.every((p) => p.length === 4), 'icon pixelMode voxelizes non-brand icons into 8-bit pixel runs');
+
+const lcd8 = C.glyphPolys(window.IRIS_GLYPHS['8'], { sciFiMode: 'lcd-7seg' }, '8');
+assert.strictEqual(lcd8.strokeCount, 8, 'LCD 14-segment mode maps 8 to digital LED segments');
+
+const bladeS = C.glyphPolys(window.IRIS_GLYPHS.S, { glyphEffect: 'horizon-cut', weight: 10 }, 'S');
+assert(bladeS.polys.length > 2, 'Blade Runner horizon-cut slices glyph across horizontal speed bands');
+
+const stTitle = C.textPolys('STRANGER', { topBar: 'overline', weight: 9 }, window.IRIS_GLYPHS);
+const minStY = Math.min(...stTitle.polys.flat().map((p) => p[1]));
+assert(minStY <= 6.5, 'Stranger Things overline adds banner bar at y=6');
+
 // 7. Full icon font build smoke test
 const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));
 const ib = opentype.parse(font.toArrayBuffer());

@@ -15,7 +15,7 @@
   const RAD = Math.PI / 180;
 
   // ---------- geometry helpers ----------
-  function expand(items) {
+  function expand(items, chamfer = 0) {
     const pts = [];
     let closed = false;
     let part = '';
@@ -28,10 +28,37 @@
       if (typeof it === 'string' && it[0] === '@') { part = it.slice(1); continue; }
       if (it[0] === 'arc') {
         const [, cx, cy, rx, ry, a0, a1] = it;
-        const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 6));
-        for (let i = 0; i <= n; i++) {
-          const a = (a0 + ((a1 - a0) * i) / n) * RAD;
-          push(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
+        if (chamfer > 0.58 && rx >= 6 && ry >= 6) {
+          // Cyberpunk / Mecha 45°-chamfered octagonal arc
+          const dir = a1 >= a0 ? 1 : -1;
+          const span = Math.abs(a1 - a0);
+          const steps = Math.max(2, Math.round(span / 45));
+          for (let i = 0; i <= steps; i++) {
+            const deg = a0 + dir * ((span * i) / steps);
+            const a = deg * RAD;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            // Project onto regular octagon (L-infinity / L-1chamfer)
+            const m = Math.max(Math.abs(ca), Math.abs(sa), (Math.abs(ca) + Math.abs(sa)) * 0.7071) || 1;
+            push(cx + (rx * ca) / (m * 0.96), cy + (ry * sa) / (m * 0.96));
+          }
+        } else if (chamfer > 0.03 && rx >= 6 && ry >= 6) {
+          // Eurostile / Alien / Star Trek superellipse (squircle) arc
+          const pExp = Math.max(0.32, 1 - chamfer * 1.15);
+          const n = Math.max(6, Math.ceil(Math.abs(a1 - a0) / 6));
+          for (let i = 0; i <= n; i++) {
+            const a = (a0 + ((a1 - a0) * i) / n) * RAD;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            push(
+              cx + rx * Math.sign(ca) * Math.pow(Math.abs(ca), pExp),
+              cy + ry * Math.sign(sa) * Math.pow(Math.abs(sa), pExp)
+            );
+          }
+        } else {
+          const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 6));
+          for (let i = 0; i <= n; i++) {
+            const a = (a0 + ((a1 - a0) * i) / n) * RAD;
+            push(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
+          }
         }
       } else push(it[0], it[1]);
     }
@@ -40,6 +67,220 @@
       if (Math.abs(f[0] - l[0]) < 0.05 && Math.abs(f[1] - l[1]) < 0.05) { pts.pop(); closed = true; }
     }
     return { pts, closed, part };
+  }
+
+  // Exact Sutherland-Hodgman horizontal band clipper (for Blade Runner / Synthwave horizon speed-cuts!)
+  function clipPolyY(poly, yMin, yMax) {
+    const clipEdge = (pts, keepFn, intersectY) => {
+      if (!pts.length) return [];
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const cur = pts[i], prev = pts[(i - 1 + pts.length) % pts.length];
+        const curIn = keepFn(cur[1]), prevIn = keepFn(prev[1]);
+        if (curIn !== prevIn) {
+          const t = (intersectY - prev[1]) / (cur[1] - prev[1] || 1e-9);
+          out.push([prev[0] + (cur[0] - prev[0]) * t, intersectY]);
+        }
+        if (curIn) out.push(cur);
+      }
+      return out;
+    };
+    const p1 = clipEdge(poly, (y) => y >= yMin, yMin);
+    return clipEdge(p1, (y) => y <= yMax, yMax);
+  }
+
+  function sliceHorizonCut(polys, cuts) {
+    let cur = polys;
+    for (const [cTop, cBot] of cuts) {
+      const next = [];
+      for (const p of cur) {
+        if (p.length < 3) continue;
+        const pos = area(p) >= 0;
+        const upper = clipPolyY(p, -1e4, cTop);
+        const lower = clipPolyY(p, cBot, 1e4);
+        if (upper.length >= 3 && Math.abs(area(upper)) > 0.2) next.push(orient(upper, pos));
+        if (lower.length >= 3 && Math.abs(area(lower)) > 0.2) next.push(orient(lower, pos));
+      }
+      cur = next;
+    }
+    return cur;
+  }
+
+  // Fast pure-JS scanline rasterizer + distance transform + contour/pixel builder
+  // Powers: 8-bit Pixel/Minecraft mode, Star Wars Hollow Boolean Outline, and Tron/Jurassic Medial Inline!
+  function rasterizeMask(polys, x0, y0, w, h, step) {
+    const grid = new Uint8Array(w * h);
+    for (let gy = 0; gy < h; gy++) {
+      const py = y0 + (gy + 0.5) * step + 1e-4;
+      const xs = [];
+      for (const p of polys) {
+        const n = p.length;
+        if (n < 3) continue;
+        for (let i = 0; i < n; i++) {
+          const a = p[i], b = p[(i + 1) % n];
+          if ((a[1] <= py && b[1] > py) || (b[1] <= py && a[1] > py)) {
+            const dir = a[1] < b[1] ? 1 : -1;
+            const ix = a[0] + ((py - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+            xs.push({ x: ix, dir });
+          }
+        }
+      }
+      if (!xs.length) continue;
+      xs.sort((a, b) => a.x - b.x);
+      let wind = 0;
+      let startX = 0;
+      for (const ev of xs) {
+        const prev = wind;
+        wind += ev.dir;
+        if (prev === 0 && wind !== 0) startX = ev.x;
+        else if (prev !== 0 && wind === 0) {
+          const c0 = Math.max(0, Math.floor((startX - x0) / step + 0.5));
+          const c1 = Math.min(w - 1, Math.floor((ev.x - x0) / step - 0.5));
+          for (let gx = c0; gx <= c1; gx++) grid[gy * w + gx] = 1;
+        }
+      }
+    }
+    return grid;
+  }
+
+  function pixelizePolys(polys, step = 4.2) {
+    if (!polys.length) return [];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const p of polys) for (const [x, y] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const x0 = Math.floor(minX / step) * step - step;
+    const y0 = Math.floor(minY / step) * step - step;
+    const w = Math.max(1, Math.ceil((maxX - x0) / step) + 1);
+    const h = Math.max(1, Math.ceil((maxY - y0) / step) + 1);
+    const grid = rasterizeMask(polys, x0, y0, w, h, step);
+    const out = [];
+    const gap = step * 0.04; // subtle crisp pixel definition
+    for (let gy = 0; gy < h; gy++) {
+      let gx = 0;
+      while (gx < w) {
+        if (!grid[gy * w + gx]) { gx++; continue; }
+        let end = gx + 1;
+        while (end < w && grid[gy * w + end]) end++;
+        const rx0 = x0 + gx * step + gap, rx1 = x0 + end * step - gap;
+        const ry0 = y0 + gy * step + gap, ry1 = y0 + (gy + 1) * step - gap;
+        out.push(orient([[rx0, ry0], [rx1, ry0], [rx1, ry1], [rx0, ry1]], true));
+        gx = end;
+      }
+    }
+    return out;
+  }
+
+  function unionEffectPolys(polys, effect, wallUnits = 2.4) {
+    if (!polys.length || (effect !== 'outline' && effect !== 'inline')) return polys;
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const p of polys) for (const [x, y] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const step = 0.75;
+    const x0 = Math.floor(minX) - 3, y0 = Math.floor(minY) - 3;
+    const w = Math.min(260, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
+    const h = Math.min(220, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
+    const grid = rasterizeMask(polys, x0, y0, w, h, step);
+
+    // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step = 0.75u)
+    const INF = 30000;
+    const dist = new Uint16Array(w * h);
+    for (let i = 0; i < w * h; i++) dist[i] = grid[i] ? INF : 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (!dist[idx]) continue;
+        let d = dist[idx];
+        if (x > 0 && dist[idx - 1] + 3 < d) d = dist[idx - 1] + 3;
+        if (y > 0 && dist[idx - w] + 3 < d) d = dist[idx - w] + 3;
+        if (x > 0 && y > 0 && dist[idx - w - 1] + 4 < d) d = dist[idx - w - 1] + 4;
+        if (x + 1 < w && y > 0 && dist[idx - w + 1] + 4 < d) d = dist[idx - w + 1] + 4;
+        dist[idx] = d;
+      }
+    }
+    for (let y = h - 1; y >= 0; y--) {
+      for (let x = w - 1; x >= 0; x--) {
+        const idx = y * w + x;
+        if (!dist[idx]) continue;
+        let d = dist[idx];
+        if (x + 1 < w && dist[idx + 1] + 3 < d) d = dist[idx + 1] + 3;
+        if (y + 1 < h && dist[idx + w] + 3 < d) d = dist[idx + w] + 3;
+        if (x + 1 < w && y + 1 < h && dist[idx + w + 1] + 4 < d) d = dist[idx + w + 1] + 4;
+        if (x > 0 && y + 1 < h && dist[idx + w - 1] + 4 < d) d = dist[idx + w - 1] + 4;
+        dist[idx] = d;
+      }
+    }
+
+    const mask = new Uint8Array(w * h);
+    const thresh = Math.max(6, Math.round((wallUnits / step) * 3));
+    if (effect === 'outline') {
+      for (let i = 0; i < w * h; i++) if (dist[i] > 0 && dist[i] <= thresh) mask[i] = 1;
+    } else {
+      // 'inline': keep outer wall up to wallUnits, hollow out deep medial spine!
+      const spineMin = Math.max(9, Math.round((wallUnits * 1.15 / step) * 3));
+      const spineMax = spineMin + Math.max(6, Math.round((wallUnits * 0.85 / step) * 3));
+      for (let i = 0; i < w * h; i++) {
+        if (dist[i] > 0 && (dist[i] <= spineMin || dist[i] > spineMax)) mask[i] = 1;
+      }
+    }
+
+    // Directed boundary edge tracer (CW around filled 1s, CCW around interior 0 holes!)
+    const adj = new Map();
+    const keyOf = (vx, vy) => (vy << 10) | vx;
+    const addEdge = (x1, y1, x2, y2) => {
+      const k1 = keyOf(x1, y1);
+      let list = adj.get(k1);
+      if (!list) { list = []; adj.set(k1, list); }
+      list.push([x2, y2]);
+    };
+    const at = (x, y) => (x >= 0 && x < w && y >= 0 && y < h ? mask[y * w + x] : 0);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!mask[y * w + x]) continue;
+        if (!at(x, y - 1)) addEdge(x, y, x + 1, y);
+        if (!at(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1);
+        if (!at(x, y + 1)) addEdge(x + 1, y + 1, x, y + 1);
+        if (!at(x - 1, y)) addEdge(x, y + 1, x, y);
+      }
+    }
+    const contours = [];
+    for (const [startK, startList] of adj.entries()) {
+      while (startList.length > 0) {
+        const sx = startK & 1023, sy = startK >> 10;
+        const nxt = startList.pop();
+        const raw = [[x0 + sx * step, y0 + sy * step]];
+        let cx = nxt[0], cy = nxt[1];
+        let guard = 0;
+        while ((cx !== sx || cy !== sy) && guard++ < 20000) {
+          raw.push([x0 + cx * step, y0 + cy * step]);
+          const l = adj.get(keyOf(cx, cy));
+          if (!l || !l.length) break;
+          // Prefer right-hand turn to keep touching checkerboard corners separate
+          const prev = raw.length >= 2 ? raw[raw.length - 2] : raw[0];
+          const pdx = Math.sign(raw[raw.length - 1][0] - prev[0]), pdy = Math.sign(raw[raw.length - 1][1] - prev[1]);
+          let pickIdx = l.length - 1;
+          if (l.length > 1) {
+            for (let li = 0; li < l.length; li++) {
+              const ndx = l[li][0] - cx, ndy = l[li][1] - cy;
+              if (pdx * ndy - pdy * ndx > 0) { pickIdx = li; break; }
+            }
+          }
+          const chosen = l.splice(pickIdx, 1)[0];
+          cx = chosen[0]; cy = chosen[1];
+        }
+        if (raw.length < 4) continue;
+        // Remove collinear staircase points, then smooth staircase jaggies with RDP + light corner-preserving smoothing
+        const isPos = area(raw) >= 0;
+        let simp = simplifyPts(raw, true, step * 0.78);
+        if (simp.length >= 3 && Math.abs(area(simp)) > 1.0) {
+          contours.push(orient(simp, isPos));
+        }
+      }
+    }
+    return contours.length ? contours : polys;
   }
 
   // Ramer-Douglas-Peucker polyline simplification for geometric corner sharpness
@@ -654,18 +895,21 @@
     cornerSharpness: 0, bodyScale: 1, bodyWeight: 1, detailScale: 1,
     partStyle: 'unified', // 'unified' | 'duotone' | 'duotone-reverse' | 'two-color' | 'tinted-outline' | 'solid-head' | 'solid-body'
     secondaryColor: '#6366f1', secondaryOpacity: 0.38, strokeDash: 'solid',
-    rotate: 0, flipH: false, flipV: false, iconOverrides: null,
+    rotate: 0, flipH: false, flipV: false, pixelMode: false, iconOverrides: null,
     // typography anatomy & proportions
     serif: false, serifStyle: 'bracketed', serifLen: 10.5, serifThick: 0.55, bracketSize: 0.65,
     terminalBalls: 'none', // 'none' | 'ball' | 'teardrop'
     stemFlare: 0, tittleStyle: 'round', // 'round' | 'square' | 'diamond'
     contrast: 0, stressAngle: 0, reverseContrast: false,
     slant: 0, italic: false, italicAngle: 12,
-    widthScale: 1, roundness: 1, aperture: 'auto', // 'auto' | 'closed' | 'semi' | 'open'
+    widthScale: 1, roundness: 1, cornerChamfer: 0, taper: 0, aperture: 'auto', // 'auto' | 'closed' | 'semi' | 'open'
     xHeightScale: 1.15, ascenderScale: 1, descenderScale: 1, lineHeight: 1.16,
     crossbarShift: 0, spacing: 0,
     monospace: false, stencil: false, smallCaps: false, allCaps: false,
     archetype: 'serif', scriptMode: 'none', // 'none' | 'handwritten' | 'casual' | 'formal'
+    sciFiMode: 'none', // 'none' | 'galactic' | 'cyber-chamfer' | 'nasa-worm' | 'pixel-8bit' | 'lcd-7seg'
+    glyphEffect: 'solid', // 'solid' | 'outline' | 'inline' | 'horizon-cut'
+    spurBar: 0, topBar: 'none', // 'none' | 'overline' | 'underline' | 'frame'
     // letterform alternates
     aStyle: 'auto', gStyle: 'auto', mStyle: 'auto', rStyle: 'auto', gCapStyle: 'auto', qStyle: 'auto', yStyle: 'auto',
     iCapStyle: 'auto', lStyle: 'auto', zeroStyle: 'plain', sevenStyle: 'plain', zStyle: 'plain',
@@ -874,10 +1118,76 @@
     return out;
   }
 
+  // Sci-Fi / Pop-Culture specialized base skeletons (Star Wars Galactic, NASA 1975 Worm, 14-Segment LCD)
+  const GALACTIC_GLYPHS = {
+    A: { w: 72, s: [[[10, 75], [31, 15], [41, 15], [62, 75]], [[18, 56], [54, 56]]] },
+    C: { w: 68, s: [[[56, 15], [28, 15], ['arc', 28, 45, 16, 30, 270, 90], [56, 75]]] },
+    E: { w: 62, s: [[[52, 15], [14, 15], [14, 75], [54, 75]], [[14, 45], [44, 45]]] },
+    F: { w: 58, s: [[[52, 15], [14, 15], [14, 75]], [[14, 45], [44, 45]]] },
+    G: { w: 70, s: [[[56, 15], [28, 15], ['arc', 28, 45, 16, 30, 270, 90], [56, 75], [56, 46], [36, 46]]] },
+    J: { w: 54, s: [[[40, 15], [40, 58], ['arc', 26, 58, 14, 17, 0, 180], [12, 54]]] },
+    K: { w: 68, s: [[[14, 15], [14, 75]], [[52, 15], [20, 45], [54, 75]]] },
+    M: { w: 84, s: [[[12, 75], [16, 15], [42, 56], [68, 15], [72, 75]]] },
+    N: { w: 70, s: [[[14, 75], [14, 15], [56, 75], [56, 15]]] },
+    R: { w: 68, s: [[[14, 75], [14, 15], [36, 15], ['arc', 36, 31, 15, 16, 270, 450], [14, 47]], [[33, 47], [55, 75]]] },
+    S: { w: 64, s: [[[56, 15], [25, 15], ['arc', 25, 29.5, 13, 14.5, 270, 90], [39, 44], ['arc', 39, 59.5, 14, 15.5, 270, 450], [8, 75]]] },
+    T: { w: 62, s: [[[6, 15], [56, 15]], [[31, 15], [31, 75]]] },
+    V: { w: 68, s: [[[10, 15], [31, 75], [37, 75], [58, 15]]] },
+    W: { w: 90, s: [[[8, 15], [23, 75], [28, 75], [45, 30], [62, 75], [67, 75], [82, 15]]] },
+    Z: { w: 62, s: [[[10, 15], [52, 15], [10, 75], [52, 75]]] },
+  };
+
+  const NASA_WORM_GLYPHS = {
+    A: { w: 68, s: [[[12, 75], [18, 35], ['arc', 34, 35, 16, 20, 180, 360], [50, 35], [56, 75]]] },
+    E: { w: 60, s: [[[48, 16], [26, 16], ['arc', 26, 30, 13, 14, 270, 90], [44, 44], [26, 44], ['arc', 26, 59.5, 13, 15.5, 270, 90], [48, 75]]] },
+    M: { w: 82, s: [[[12, 75], [12, 31], ['arc', 26.5, 31, 14.5, 16, 180, 360], [41, 31], [41, 72]], [[41, 31], ['arc', 55.5, 31, 14.5, 16, 180, 360], [70, 31], [70, 75]]] },
+    N: { w: 68, s: [[[14, 75], [14, 28], ['arc', 25, 28, 11, 13, 180, 335], [43, 62], ['arc', 54, 62, 11, 13, 155, 0], [65, 15]]] },
+    T: { w: 58, s: [[[8, 16], [50, 16]], [[29, 29], [29, 75]]] },
+    V: { w: 66, s: [[[12, 15], [22, 58], ['arc', 33, 58, 11, 17, 180, 0], [44, 58], [54, 15]]] },
+    W: { w: 88, s: [[[10, 15], [16, 58], ['arc', 27.5, 58, 11.5, 17, 180, 0], [39, 26], [50.5, 58], ['arc', 62, 58, 11.5, 17, 180, 0], [73.5, 58], [78, 15]]] },
+    Y: { w: 64, s: [[[12, 15], [18, 36], ['arc', 32, 36, 14, 14, 180, 0], [46, 36], [52, 15]], [[32, 50], [32, 75]]] },
+  };
+
+  // 14-segment digital LED bitmask map: [T, TL, TR, ML, MR, BL, BR, B, VT, VB, DTL, DTR, DBL, DBR]
+  const LCD_SEG_COORDS = [
+    [[16, 15], [44, 15]], // 0: T
+    [[13, 18], [13, 42]], // 1: TL
+    [[47, 18], [47, 42]], // 2: TR
+    [[16, 45], [28, 45]], // 3: ML
+    [[32, 45], [44, 45]], // 4: MR
+    [[13, 48], [13, 72]], // 5: BL
+    [[47, 48], [47, 72]], // 6: BR
+    [[16, 75], [44, 75]], // 7: B
+    [[30, 18], [30, 42]], // 8: VT
+    [[30, 48], [30, 72]], // 9: VB
+    [[17, 20], [27, 41]], // 10: DTL
+    [[43, 20], [33, 41]], // 11: DTR
+    [[27, 49], [17, 70]], // 12: DBL
+    [[33, 49], [43, 70]], // 13: DBR
+  ];
+  const LCD_MAP = {
+    '0': [0,1,2,5,6,7,11,12], '1': [2,6], '2': [0,2,3,4,5,7], '3': [0,2,3,4,6,7], '4': [1,2,3,4,6],
+    '5': [0,1,3,4,6,7], '6': [0,1,3,4,5,6,7], '7': [0,2,6], '8': [0,1,2,3,4,5,6,7], '9': [0,1,2,3,4,6,7],
+    A: [0,1,2,3,4,5,6], B: [0,2,4,6,7,8,9], C: [0,1,5,7], D: [0,2,6,7,8,9], E: [0,1,3,4,5,7], F: [0,1,3,4,5],
+    G: [0,1,4,5,6,7], H: [1,2,3,4,5,6], I: [0,7,8,9], J: [2,5,6,7], K: [1,3,5,11,13], L: [1,5,7],
+    M: [1,2,5,6,10,11], N: [1,2,5,6,10,13], O: [0,1,2,5,6,7], P: [0,1,2,3,4,5], Q: [0,1,2,5,6,7,13],
+    R: [0,1,2,3,4,5,13], S: [0,1,3,4,6,7], T: [0,8,9], U: [1,2,5,6,7], V: [1,5,11,12],
+    W: [1,2,5,6,12,13], X: [10,11,12,13], Y: [10,11,9], Z: [0,7,11,12], '-': [3,4],
+  };
+
   function resolveBaseGlyph(ch, baseGlyph, st, ov) {
     const G = getGlobal();
     const alts = (G.IRIS_GLYPH_ALTS && G.IRIS_GLYPH_ALTS[ch]) || null;
     if (ov && ov.variant && alts && alts[ov.variant]) return alts[ov.variant];
+
+    if (st.sciFiMode === 'lcd-7seg') {
+      const uCh = ch.toUpperCase();
+      if (LCD_MAP[uCh]) {
+        return { w: 60, s: LCD_MAP[uCh].map((idx) => LCD_SEG_COORDS[idx]) };
+      }
+    }
+    if (st.sciFiMode === 'galactic' && GALACTIC_GLYPHS[ch]) return GALACTIC_GLYPHS[ch];
+    if (st.sciFiMode === 'nasa-worm' && NASA_WORM_GLYPHS[ch]) return NASA_WORM_GLYPHS[ch];
 
     if ((st.scriptMode === 'casual' || st.scriptMode === 'formal') && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[ch]) {
       return G.IRIS_SCRIPT_GLYPHS[ch];
@@ -1158,8 +1468,8 @@
           a0 = effAp === 'closed' ? 14 : 48;
           a1 = effAp === 'closed' ? 346 : 312;
         } else if (baseCh === 'c' && Math.abs(a0 - 38) < 8 && Math.abs(a1 - 322) < 8) {
-          a0 = effAp === 'closed' ? 16 : 50;
-          a1 = effAp === 'closed' ? 344 : 310;
+          a0 = effAp === 'closed' ? 27 : 52;
+          a1 = effAp === 'closed' ? 333 : 308;
         } else if (baseCh === 'e' && Math.abs(a0 - 356) < 8 && Math.abs(a1 - 42) < 8) {
           a1 = effAp === 'closed' ? 16 : 52;
         } else if ((baseCh === 'S' || baseCh === 's') && Math.abs(a0 - 335) < 8) {
@@ -1172,6 +1482,11 @@
     };
 
     const wBase = Math.max(1.2, st.weight * (st.weightScale || 1));
+
+    const effChamfer = Math.max(
+      st.cornerChamfer || 0,
+      st.sciFiMode === 'cyber-chamfer' ? 0.82 : st.sciFiMode === 'galactic' ? 0.34 : 0
+    );
 
     // Expand skeleton strokes (preserving i/j tittles free of x-height squashing!)
     const strokes = [];
@@ -1190,13 +1505,13 @@
       let items = rawS.map(tweakArcItem);
       if (st.stencil && items.length === 1 && Array.isArray(items[0]) && items[0][0] === 'arc' && Math.abs(items[0][6] - items[0][5]) >= 355) {
         const [, cx, cy, rx, ry] = items[0];
-        const s1 = expand([['arc', cx, cy, rx, ry, 102, 258]]);
-        const s2 = expand([['arc', cx, cy, rx, ry, -78, 78]]);
+        const s1 = expand([['arc', cx, cy, rx, ry, 102, 258]], effChamfer);
+        const s2 = expand([['arc', cx, cy, rx, ry, -78, 78]], effChamfer);
         strokes.push({ pts: s1.pts.map(([x, y]) => [x * ws + monoShiftX, mapY(y)]), closed: false, si });
         strokes.push({ pts: s2.pts.map(([x, y]) => [x * ws + monoShiftX, mapY(y)]), closed: false, si });
         return;
       }
-      const e = expand(items);
+      const e = expand(items, effChamfer);
       const isHorizMid = !e.closed && e.pts.length === 2 && Math.abs(e.pts[0][1] - e.pts[1][1]) < 1 && e.pts[0][1] > 32 && e.pts[0][1] < 60;
       const cbShift = isHorizMid ? (st.crossbarShift || 0) : 0;
       strokes.push({
@@ -1370,6 +1685,62 @@
       }
     }
 
+    // Star Wars / Galactic horizontal terminal ligature spurs (spurBar > 0 or sciFiMode === 'galactic')
+    const effSpur = Math.max(st.spurBar || 0, st.sciFiMode === 'galactic' ? 9.5 : 0);
+    if (effSpur > 0.2 && !isScript && !isHandwritten) {
+      const barH = Math.max(2.2, horizW);
+      const topOuter = yTopCap - horizW * 0.5;
+      const botOuter = BASELINE + horizW * 0.5;
+      const gwScaled = effGw * ws + monoShiftX;
+      const addBar = (x1, y1, x2, y2) => {
+        if (x2 > x1 + 0.5 && y2 > y1 + 0.5) {
+          polys.push(orient([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], true));
+        }
+      };
+      // S, C, G, E, F, T, Z: bold rightward cap bar; S, Z, E, L: bold leftward/rightward baseline bar
+      if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.62, topOuter, gwScaled - 4 + effSpur, topOuter + barH);
+      if (baseCh === 'T' || baseCh === 'Z') addBar(6 - effSpur * 0.85, topOuter, gwScaled * 0.38, topOuter + barH);
+      if (baseCh === 'S') addBar(6 - effSpur * 0.85, botOuter - barH, gwScaled * 0.42, botOuter);
+      // R, K, A, M, N: signature Star Jedi horizontal baseline kickers & cap bridges!
+      if (baseCh === 'R' || baseCh === 'K') {
+        addBar(4 - effSpur * 0.7, topOuter, 18 * ws, topOuter + barH);
+        addBar(gwScaled * 0.68, botOuter - barH, gwScaled - 4 + effSpur, botOuter);
+      } else if (baseCh === 'A') {
+        addBar(6 - effSpur * 0.75, botOuter - barH, 20 * ws, botOuter);
+        addBar(gwScaled - 20 * ws, botOuter - barH, gwScaled - 6 + effSpur * 0.75, botOuter);
+      } else if (baseCh === 'W' || baseCh === 'V') {
+        addBar(6 - effSpur * 0.75, topOuter, 20 * ws, topOuter + barH);
+        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 6 + effSpur * 0.75, topOuter + barH);
+      } else if (baseCh === 'M' || baseCh === 'N' || baseCh === 'H') {
+        addBar(6 - effSpur * 0.7, botOuter - barH, 19 * ws, botOuter);
+        addBar(gwScaled - 19 * ws, topOuter, gwScaled - 6 + effSpur * 0.7, topOuter + barH);
+      }
+    }
+
+    // Vertical wedge / perspective taper (Star Wars crawl perspective, Superhero top-flare, 70s Groovy bell-bottom!)
+    if (st.taper && Math.abs(st.taper) > 0.01) {
+      const gCenter = st.monospace ? 30 * st.widthScale : (effGw * ws) / 2;
+      for (let pi = 0; pi < polys.length; pi++) {
+        polys[pi] = orient(polys[pi].map(([x, y]) => {
+          const factor = Math.max(0.45, 1 + st.taper * ((45 - y) / 36));
+          return [gCenter + (x - gCenter) * factor, y];
+        }), area(polys[pi]) >= 0);
+      }
+    }
+
+    // Apply generative glyph effects: 8-bit Pixel, Boolean Hollow Outline (Star Wars Hollow!), Medial Inline (Tron/Jurassic!), Horizon Speed-Cut (Blade Runner!)
+    let finalGlyphPolys = polys;
+    if (st.sciFiMode === 'pixel-8bit' || st.pixelMode) {
+      finalGlyphPolys = pixelizePolys(finalGlyphPolys, 4.2);
+    } else if (st.glyphEffect === 'outline') {
+      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'outline', Math.max(1.8, Math.min(3.2, wBase * 0.26)));
+    } else if (st.glyphEffect === 'inline') {
+      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'inline', Math.max(2.0, wBase * 0.28));
+    } else if (st.glyphEffect === 'horizon-cut') {
+      const cutMid = isLower ? (xTop + BASELINE) * 0.5 : 42;
+      finalGlyphPolys = sliceHorizonCut(finalGlyphPolys, [[cutMid - 2.6, cutMid + 1.4], [cutMid + 4.2, cutMid + 6.0]]);
+    }
+
     // Organic baseline rhythm for 'handwritten' (Caveat) & 'casual' bouncy scripts (Dancing Script)
     let bounceY = 0;
     if (isHandwritten && baseCh) {
@@ -1382,15 +1753,15 @@
 
     // Prevent adjacent serif collisions by accounting for any serif overhang in proportional advance!
     let minPolyX = 1e9, maxPolyX = -1e9;
-    if (!isScript && !st.monospace && (st.serif || st.stemFlare > 0.05)) {
-      for (const p of polys) for (const [px] of p) { if (px < minPolyX) minPolyX = px; if (px > maxPolyX) maxPolyX = px; }
+    if (!isScript && !st.monospace && (st.serif || st.stemFlare > 0.05) && effSpur <= 0.2) {
+      for (const p of finalGlyphPolys) for (const [px] of p) { if (px < minPolyX) minPolyX = px; if (px > maxPolyX) maxPolyX = px; }
     }
     const leftPad = minPolyX < 2.5 ? (2.5 - minPolyX) : 0;
     const rightOver = maxPolyX > effGw * ws - 2.5 ? (maxPolyX - (effGw * ws - 2.5)) : 0;
 
     // Advance width & italic / slant transform
     const extra = isScript || st.monospace ? 0 : Math.max(0, wBase - 8);
-    let out = move(polys, extra / 2 + leftPad, bounceY);
+    let out = move(finalGlyphPolys, extra / 2 + leftPad, bounceY);
     const totalSlant = (st.slant || 0) + (st.italic ? (st.italicAngle || 12) : 0);
     if (totalSlant) {
       const tanS = Math.tan(totalSlant * RAD);
@@ -1402,9 +1773,11 @@
       for (const ua of uiAnchors) ua.x += extra / 2 + leftPad;
     }
 
+    // On Star Wars galactic spurs, keep tight tracking so neighbor spurs bridge cleanly!
+    const spurKern = effSpur > 2 ? -Math.min(4.5, effSpur * 0.35) : 0;
     const adv = st.monospace
       ? 60 * st.widthScale + st.spacing
-      : effGw * ws + extra + leftPad + rightOver + (isScript ? st.spacing * 0.35 : st.spacing);
+      : effGw * ws + extra + leftPad + rightOver + spurKern + (isScript ? st.spacing * 0.35 : st.spacing);
 
     return { polys: out, adv: Math.max(12, adv), anchors: uiAnchors, strokeCount: g.s.length };
   }
@@ -1419,6 +1792,7 @@
     const G = getGlobal();
     lines.forEach((line, li) => {
       let x = 0;
+      const lineY = li * lineH;
       for (const ch of line) {
         let g = glyphs && glyphs[ch];
         if (!g && G.IRIS_DIACRITIC_MAP && G.IRIS_DIACRITIC_MAP[ch] && glyphs && glyphs[G.IRIS_DIACRITIC_MAP[ch][0]]) {
@@ -1430,8 +1804,21 @@
           continue;
         }
         const r = glyphPolys(g, st, ch);
-        polys.push(...move(r.polys, x, li * lineH));
+        polys.push(...move(r.polys, x, lineY));
         x += r.adv;
+      }
+      // Overline / Underline / Frame banner bars (Stranger Things, Sci-Fi Title Banners!)
+      if (x > 4 && st.topBar && st.topBar !== 'none') {
+        const bh = Math.max(2.6, st.weight * (st.weightScale || 1) * 0.36);
+        let barPolys = [];
+        if (st.topBar === 'overline' || st.topBar === 'frame') {
+          barPolys.push(orient([[0, lineY + 6], [x, lineY + 6], [x, lineY + 6 + bh], [0, lineY + 6 + bh]], true));
+        }
+        if (st.topBar === 'underline' || st.topBar === 'frame') {
+          barPolys.push(orient([[0, lineY + 83], [x, lineY + 83], [x, lineY + 83 + bh], [0, lineY + 83 + bh]], true));
+        }
+        if (st.glyphEffect === 'outline') barPolys = unionEffectPolys(barPolys, 'outline', Math.max(1.4, bh * 0.35));
+        polys.push(...barPolys);
       }
       maxW = Math.max(maxW, x);
     });
@@ -1864,8 +2251,13 @@
       return out;
     };
 
-    const finalPri = applyGlobalXf(priPolys);
-    const finalSec = applyGlobalXf(secPolys);
+    let finalPri = applyGlobalXf(priPolys);
+    let finalSec = applyGlobalXf(secPolys);
+    if (st.pixelMode) {
+      canUseExactSvg = false;
+      finalPri = pixelizePolys(finalPri, 4.8);
+      if (finalSec.length) finalSec = pixelizePolys(finalSec, 4.8);
+    }
     const exactD = canUseExactSvg && finalSec.length === 0 ? rawSolidSvgD.join('') : '';
 
     return {

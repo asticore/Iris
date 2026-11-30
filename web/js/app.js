@@ -22,6 +22,7 @@
     { k: 'rotate', l: 'Rotate', t: 'range', min: -180, max: 180, step: 15 },
     { k: 'flipH', l: 'Flip H', t: 'check' },
     { k: 'flipV', l: 'Flip V', t: 'check' },
+    { k: 'pixelMode', l: '8-bit pixel', t: 'check' },
     { k: 'pad', l: 'Padding', t: 'range', min: 0, max: 28, step: 1 },
     { k: 'color', l: 'Color', t: 'color' },
     { k: 'useBrandColor', l: 'Brand colors', t: 'check' },
@@ -77,6 +78,14 @@
     { k: 'terminalBalls', l: 'Ball terminals', t: 'select', o: ['none', 'ball', 'teardrop'] },
     { k: 'stemFlare', l: 'Stem flare', t: 'range', min: 0, max: 1, step: 0.05 },
     { k: 'tittleStyle', l: 'Dots (i / j)', t: 'select', o: ['round', 'square', 'diamond'] },
+  ];
+  const TYPE_SCIFI = [
+    { k: 'sciFiMode', l: 'Sci-Fi / Retro', t: 'select', o: ['none', 'galactic', 'cyber-chamfer', 'nasa-worm', 'pixel-8bit', 'lcd-7seg'] },
+    { k: 'glyphEffect', l: 'Letter effect', t: 'select', o: ['solid', 'outline', 'inline', 'horizon-cut'] },
+    { k: 'spurBar', l: 'Galactic spurs', t: 'range', min: 0, max: 14, step: 0.5 },
+    { k: 'cornerChamfer', l: 'Squircle / tech', t: 'range', min: 0, max: 1, step: 0.05 },
+    { k: 'taper', l: 'Wedge / crawl', t: 'range', min: -0.45, max: 0.45, step: 0.03 },
+    { k: 'topBar', l: 'Banner bar', t: 'select', o: ['none', 'overline', 'underline', 'frame'] },
   ];
   const TYPE_FEATURES = [
     { k: 'scriptMode', l: 'Script mode', t: 'select', o: ['none', 'handwritten', 'casual', 'formal'] },
@@ -155,10 +164,105 @@
         'Cyber Yellow Square': { fillMode: 'outline', badge: 'square', badgeStyle: 'solid', color: '#111827', badgeColor: '#fde047', weight: 9, cap: 'square', join: 'miter' },
       },
     },
+    {
+      label: 'Sci-Fi, Pixel & Pop Culture',
+      presets: {
+        '8-Bit Pixel Arcade': { fillMode: 'solid', weight: 10, pixelMode: true },
+        'Star Wars Rebel Holo': { fillMode: 'outline', weight: 7.5, cap: 'square', join: 'miter', cornerSharpness: 0.48, partStyle: 'tinted-outline', color: '#38bdf8', secondaryColor: '#0284c7', secondaryOpacity: 0.25 },
+        'Cyberpunk Neon Cut': { fillMode: 'outline', weight: 7, cap: 'square', join: 'miter', cornerSharpness: 0.9, partStyle: 'two-color', color: '#f43f5e', secondaryColor: '#22d3ee', secondaryOpacity: 0.95 },
+        'Comic Hero Pop': { fillMode: 'solid', weight: 10, slant: 8, badge: 'square', badgeStyle: 'solid', color: '#111827', badgeColor: '#facc15', shadow: 'flat', shadowColor: '#ef4444', shadowLen: 8, shadowOpacity: 1 },
+      },
+    },
   ];
 
-  // ---------- Categorized Typeface Presets (42 famous presets in 7 groups) ----------
+  // ---------- Categorized Typeface Presets (60 famous & pop-culture presets in 9 groups) ----------
   const TYPE_PRESET_GROUPS = [
+    {
+      label: 'Pop Culture, Sci-Fi & Cinema',
+      presets: {
+        'Star Wars — Logo Hollow': {
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 9.5,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.36, crossbarShift: 5,
+          widthScale: 1.15, xHeightScale: 1.25, spacing: 1, weightScale: 1.32,
+        },
+        'Star Wars — Logo Solid (Star Jedi)': {
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'solid', allCaps: true, spurBar: 9.5,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.36, crossbarShift: 5,
+          widthScale: 1.15, xHeightScale: 1.25, spacing: 1, weightScale: 1.28,
+        },
+        'Star Wars — Crawl Perspective': {
+          archetype: 'grotesque', allCaps: true, taper: -0.24, serif: false, contrast: 0.1, cap: 'butt', join: 'miter',
+          aperture: 'closed', widthScale: 0.92, xHeightScale: 1.28, spacing: 1, weightScale: 1.18,
+        },
+        'Alien / Star Trek (Eurostile)': {
+          archetype: 'geometric', allCaps: true, cornerChamfer: 0.45, serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
+          aperture: 'closed', rStyle: 'straight', gCapStyle: 'spurred', widthScale: 1.28, roundness: 1.12, spacing: 4, weightScale: 1.02,
+        },
+        'NASA Worm / Dune (Space Age)': {
+          archetype: 'geometric', sciFiMode: 'nasa-worm', allCaps: true, serif: false, contrast: 0, cap: 'round', join: 'round',
+          roundness: 1.14, widthScale: 1.10, spacing: 3, weightScale: 1.14,
+        },
+        'Blade Runner / Synthwave': {
+          archetype: 'geometric', glyphEffect: 'horizon-cut', allCaps: true, slant: 14, cornerChamfer: 0.35,
+          serif: false, cap: 'butt', join: 'miter', widthScale: 1.14, spacing: 2, weightScale: 1.28,
+        },
+        'Tron / Legacy (Neon Inline)': {
+          archetype: 'geometric', glyphEffect: 'inline', allCaps: true, cornerChamfer: 0.38, roundness: 1.14,
+          serif: false, cap: 'round', join: 'round', gCapStyle: 'geometric', widthScale: 1.12, spacing: 3, weightScale: 1.32,
+        },
+        'Cyberpunk / Mecha (Chamfer)': {
+          archetype: 'geometric', sciFiMode: 'cyber-chamfer', cornerChamfer: 0.85, allCaps: true,
+          serif: false, cap: 'butt', join: 'miter', rStyle: 'straight', zeroStyle: 'slashed', widthScale: 1.06, spacing: 2, weightScale: 1.12,
+        },
+        'Stranger Things (Benguiat)': {
+          archetype: 'serif', glyphEffect: 'outline', topBar: 'overline', serif: true, serifStyle: 'wedge',
+          contrast: 0.58, stressAngle: -10, crossbarShift: -3, cap: 'butt', join: 'miter', serifLen: 10, serifThick: 0.62,
+          widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.22,
+        },
+        'Jurassic / Tribal Inline': {
+          archetype: 'grotesque', glyphEffect: 'inline', allCaps: true, taper: 0.15, contrast: 0.32,
+          serif: false, cap: 'butt', join: 'bevel', widthScale: 0.86, spacing: 2, weightScale: 1.35,
+        },
+        'Wizard / Lightning Fantasy': {
+          archetype: 'serif', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.68, stressAngle: -18,
+          taper: -0.14, cap: 'butt', join: 'miter', serifLen: 11, ascenderScale: 1.18, descenderScale: 1.22, widthScale: 0.94, spacing: 2, weightScale: 0.96,
+        },
+        'Lord of the Rings (Uncial)': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', tittleStyle: 'diamond', contrast: 0.65, stressAngle: -28,
+          aperture: 'open', roundness: 1.18, aStyle: 'single', gStyle: 'single', eStyle: 'open', descenderScale: 1.2, widthScale: 1.06, xHeightScale: 1.12, spacing: 2, weightScale: 0.92,
+        },
+      },
+    },
+    {
+      label: 'Retro, Pixel, Gaming & Comic',
+      presets: {
+        'Minecraft / Arcade (8-Bit Pixel)': {
+          archetype: 'grotesque', sciFiMode: 'pixel-8bit', aperture: 'open', serif: false, contrast: 0, cap: 'butt', join: 'miter',
+          monospace: true, zeroStyle: 'slashed', iCapStyle: 'barred', widthScale: 1.0, xHeightScale: 1.25, spacing: 2, weightScale: 1.02,
+        },
+        'Back to the Future (7-Seg LCD)': {
+          archetype: 'geometric', sciFiMode: 'lcd-7seg', allCaps: true, slant: 8, monospace: true,
+          serif: false, cap: 'butt', join: 'bevel', widthScale: 0.98, spacing: 2, weightScale: 0.92,
+        },
+        'Matrix / Hacker Terminal': {
+          archetype: 'grotesque', monospace: true, cornerChamfer: 0.35, tittleStyle: 'square',
+          zeroStyle: 'slashed', sevenStyle: 'crossed', zStyle: 'crossed', iCapStyle: 'barred', lStyle: 'tailed',
+          widthScale: 0.94, xHeightScale: 1.28, spacing: 1, weightScale: 0.90,
+        },
+        'Superhero / Marvel Impact': {
+          archetype: 'grotesque', allCaps: true, slant: 10, taper: 0.18, serif: false, contrast: 0.14,
+          cap: 'butt', join: 'miter', widthScale: 0.80, lineHeight: 1.0, spacing: 1, weightScale: 1.32,
+        },
+        'GTA / Pricedown Heavy': {
+          archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'round', join: 'round', aperture: 'closed',
+          widthScale: 0.84, roundness: 0.92, xHeightScale: 1.36, ascenderScale: 1.12, spacing: 0, weightScale: 1.34,
+        },
+        '70s Groovy / Disco Bell-Bottom': {
+          archetype: 'serif', serif: false, reverseContrast: true, contrast: 0.56, taper: -0.20,
+          cap: 'round', join: 'round', roundness: 1.16, aperture: 'semi', widthScale: 1.06, xHeightScale: 1.24, spacing: 1, weightScale: 1.16,
+        },
+      },
+    },
     {
       label: 'Classic & Editorial Serifs',
       presets: {
@@ -508,6 +612,50 @@
   } catch (e) {}
 
   let presetToastMsg = '';
+  let presetSearchQuery = '';
+  const PRESET_KEYWORDS = {
+    'Star Wars — Logo Hollow': 'star wars jedi sith rebel galaxy empire hollow outline movie title crawl sci-fi space',
+    'Star Wars — Logo Solid (Star Jedi)': 'star wars starjedi jedi sith galactic empire sci-fi space ligature spurs',
+    'Star Wars — Crawl Perspective': 'star wars opening crawl news gothic perspective taper space',
+    'Alien / Star Trek (Eurostile)': 'alien star trek eurostile microgramma space 2001 sci-fi extended squircle',
+    'NASA Worm / Dune (Space Age)': 'nasa worm 1975 dune space odyssey rocket futuristic arch',
+    'Blade Runner / Synthwave': 'blade runner 80s synthwave outrun retro sega espn speed cut slice',
+    'Tron / Legacy (Neon Inline)': 'tron legacy neon inline hollow channel cyber futuristic',
+    'Cyberpunk / Mecha (Chamfer)': 'cyberpunk 2077 halo valorant mecha robot octagon chamfer tech',
+    'Stranger Things (Benguiat)': 'stranger things benguiat horror 80s netflix overline outline',
+    'Jurassic / Tribal Inline': 'jurassic park dino adventure inline poster bold',
+    'Wizard / Lightning Fantasy': 'harry potter wizard magic fantasy gothic diamond lightning',
+    'Lord of the Rings (Uncial)': 'lord of the rings lotr hobbit elvish celtic uncial fantasy',
+    'Minecraft / Arcade (8-Bit Pixel)': 'minecraft 8bit 8-bit pixel retro arcade nes gameboy voxel',
+    'Back to the Future (7-Seg LCD)': 'back to the future digital clock calculator led 7-segment lcd alarm',
+    'Matrix / Hacker Terminal': 'matrix hacker terminal crt code cyber console',
+    'Superhero / Marvel Impact': 'marvel superhero Avengers comic bangers action hero',
+    'GTA / Pricedown Heavy': 'gta grand theft auto pricedown game heavy poster',
+    '70s Groovy / Disco Bell-Bottom': '70s groovy disco cooper bell bottom retro hippie funk',
+    '8-Bit Pixel Arcade': 'minecraft 8bit 8-bit pixel retro game arcade',
+    'Star Wars Rebel Holo': 'star wars hologram jedi rebel sci-fi space cyan',
+    'Cyberpunk Neon Cut': 'cyberpunk neon chamfer mecha tech',
+    'Comic Hero Pop': 'marvel comic pop halftone superhero yellow',
+  };
+
+  function shortGroupTag(label) {
+    if (label.includes('Custom')) return 'Custom';
+    if (label.includes('Sci-Fi')) return 'Sci-Fi';
+    if (label.includes('Retro') || label.includes('Pixel')) return 'Retro';
+    if (label.includes('Classic & Editorial')) return 'Serif';
+    if (label.includes('Modern, Luxury')) return 'Didone';
+    if (label.includes('Neo-Grotesque')) return 'UI Sans';
+    if (label.includes('Geometric')) return 'Geo Sans';
+    if (label.includes('Monospace')) return 'Mono/Slab';
+    if (label.includes('Scripts')) return 'Script';
+    if (label.includes('Display')) return 'Display';
+    if (label.includes('FontAwesome Classic')) return 'FA';
+    if (label.includes('Sharp')) return 'FA Sharp';
+    if (label.includes('Modern UI')) return 'UI';
+    if (label.includes('Typography')) return 'Font Match';
+    if (label.includes('Badges')) return 'Badge';
+    return '';
+  }
   const T = () => state[state.tab === 'icons' ? 'icon' : 'type'];
   function getEffectiveTheme() {
     const t = state.theme || 'auto';
@@ -677,6 +825,47 @@
     return `<div class="row"><label for="${id}">${def.l}</label>${inp}</div>`;
   }
 
+  function buildPresetListItemsHtml(kind, currPreset, query) {
+    const isIcons = kind === 'icons';
+    const groupsList = isIcons ? ICON_PRESET_GROUPS : TYPE_PRESET_GROUPS;
+    const customMap = (state.customPresets && state.customPresets[kind]) || {};
+    const customNames = Object.keys(customMap);
+    const q = (query || '').trim().toLowerCase();
+    const qTokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const matchesPreset = (pName, catLabel) => {
+      if (!qTokens.length) return true;
+      const hay = `${pName} ${catLabel} ${PRESET_KEYWORDS[pName] || ''}`.toLowerCase();
+      return qTokens.every((t) => hay.includes(t));
+    };
+
+    let listHtml = '';
+    let matchCount = 0;
+    if (customNames.length) {
+      const hits = customNames.filter((p) => matchesPreset(p, 'My Custom Presets custom saved'));
+      if (hits.length) {
+        listHtml += `<div class="preset-cat">★ My Custom Presets (${hits.length})</div>`;
+        for (const p of hits) {
+          matchCount++;
+          listHtml += `<button type="button" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">★ ${escHtml(p)}</span><span class="p-tag">Custom</span></button>`;
+        }
+      }
+    }
+    for (const grp of groupsList) {
+      const pNames = Object.keys(grp.presets).filter((p) => matchesPreset(p, grp.label));
+      if (!pNames.length) continue;
+      const tag = shortGroupTag(grp.label);
+      listHtml += `<div class="preset-cat">${escHtml(grp.label)}</div>`;
+      for (const p of pNames) {
+        matchCount++;
+        listHtml += `<button type="button" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">${escHtml(p)}</span>${tag ? `<span class="p-tag">${escHtml(tag)}</span>` : ''}</button>`;
+      }
+    }
+    if (!matchCount) {
+      listHtml = `<p class="msg" style="padding:8px">No presets match "${escHtml(query)}".</p>`;
+    }
+    return listHtml;
+  }
+
   function renderControls() {
     const isIcons = state.tab === 'icons';
     const kind = isIcons ? 'icons' : 'type';
@@ -700,10 +889,17 @@
 
     const controlGroups = isIcons
       ? [['Shape (Standard Icons)', ICON_SHAPE], ['Body & Elements', ICON_PARTS], ['Badge (All & Brands)', BADGE], ['Shadow', SHADOW]]
-      : [['Proportions & Pen', TYPE_PROPORTIONS], ['Serifs & Terminals', TYPE_SERIFS], ['Styles & Alternates', TYPE_FEATURES]];
+      : [['Sci-Fi & Pop Effects', TYPE_SCIFI], ['Proportions & Pen', TYPE_PROPORTIONS], ['Serifs & Terminals', TYPE_SERIFS], ['Styles & Alternates', TYPE_FEATURES]];
+
+    const listItemsHtml = buildPresetListItemsHtml(kind, currPreset, presetSearchQuery);
 
     let html = `<fieldset><legend>${isIcons ? `Icon Presets (${totalCount})` : `Font Presets (${totalCount} styles)`}</legend>
-      <div class="row" style="grid-template-columns:1fr auto"><select id="preset">${optHtml}</select><button class="b" id="reset" title="Reset to preset defaults">Reset</button></div>
+      <div class="preset-search-row">
+        <input id="preset-search" type="search" placeholder="${isIcons ? 'Search icon presets (FA, Pixel, Holo)…' : 'Search 60 fonts (Star Wars, Pixel, Serif)…'}" value="${escHtml(presetSearchQuery)}" aria-label="Search presets">
+        <button class="b xs" id="reset" title="Reset to preset defaults">Reset</button>
+      </div>
+      <div class="preset-list" id="preset-list" role="listbox" aria-label="Presets">${listItemsHtml}</div>
+      <select id="preset" hidden aria-hidden="true">${optHtml}</select>
       <div class="preset-bar">
         <button class="b xs" id="preset-save-btn" title="Save current settings as a reusable custom preset">+ Save</button>
         <button class="b xs" id="preset-export-btn" title="Download current preset settings as JSON">Export .json</button>
@@ -731,11 +927,31 @@
     html += controlGroups.map(([n, defs]) => `<fieldset><legend>${n}</legend>${defs.map((d) => control(d, st)).join('')}</fieldset>`).join('');
     $('#controls').innerHTML = html;
 
-    $('#preset').onchange = (e) => {
+    const pListEl = $('#preset-list');
+    const activeItem = pListEl && pListEl.querySelector('.preset-item.on');
+    if (activeItem && typeof activeItem.scrollIntoView === 'function') {
+      activeItem.scrollIntoView({ block: 'nearest' });
+    }
+
+    const selectPresetByName = (name) => {
       presetToastMsg = '';
-      applyNamedPreset(kind, e.target.value);
+      applyNamedPreset(kind, name);
       renderAll();
     };
+
+    pListEl.onclick = (ev) => {
+      const item = ev.target.closest('.preset-item');
+      if (!item || !item.dataset.preset) return;
+      selectPresetByName(item.dataset.preset);
+    };
+
+    const pSearchEl = $('#preset-search');
+    pSearchEl.oninput = () => {
+      presetSearchQuery = pSearchEl.value;
+      pListEl.innerHTML = buildPresetListItemsHtml(kind, T().preset || currPreset, presetSearchQuery);
+    };
+
+    $('#preset').onchange = (e) => selectPresetByName(e.target.value);
     $('#reset').onclick = () => {
       presetToastMsg = '';
       const allMap = allPresetsForKind(kind);
@@ -1417,6 +1633,7 @@
   function setTab(t) {
     state.tab = t;
     presetToastMsg = '';
+    presetSearchQuery = '';
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     $('#view-icons').hidden = t !== 'icons';
     $('#view-type').hidden = t !== 'type';
