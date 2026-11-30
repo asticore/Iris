@@ -21,6 +21,8 @@
     { k: 'slant', l: 'Slant', t: 'range', min: -20, max: 25, step: 1 },
     { k: 'rotate', l: 'Rotate', t: 'range', min: -180, max: 180, step: 15 },
     { k: 'flipH', l: 'Flip H', t: 'check' },
+    { k: 'flipV', l: 'Flip V', t: 'check' },
+    { k: 'pad', l: 'Padding', t: 'range', min: 0, max: 28, step: 1 },
     { k: 'color', l: 'Color', t: 'color' },
     { k: 'useBrandColor', l: 'Brand colors', t: 'check' },
   ];
@@ -34,6 +36,7 @@
   ];
   const BADGE = [
     { k: 'badge', l: 'Badge', t: 'select', o: ['none', 'circle', 'rounded', 'square'] },
+    { k: 'badgeStyle', l: 'Badge fill', t: 'select', o: ['solid', 'soft', 'outline'] },
     { k: 'badgeColor', l: 'Badge color', t: 'color' },
     { k: 'badgePad', l: 'Badge pad', t: 'range', min: 0, max: 40, step: 1 },
   ];
@@ -46,6 +49,7 @@
   ];
 
   const TYPE_PROPORTIONS = [
+    { k: 'archetype', l: 'Archetype', t: 'select', o: ['serif', 'grotesque', 'geometric', 'humanist', 'blackletter'] },
     { k: 'cap', l: 'Stroke ends', t: 'select', o: ['butt', 'round', 'square'] },
     { k: 'join', l: 'Corners', t: 'select', o: ['round', 'miter', 'bevel'] },
     { k: 'contrast', l: 'Contrast', t: 'range', min: 0, max: 0.84, step: 0.02 },
@@ -53,10 +57,16 @@
     { k: 'reverseContrast', l: 'Reverse contrast', t: 'check' },
     { k: 'weightScale', l: 'Weight scale', t: 'range', min: 0.65, max: 1.35, step: 0.03 },
     { k: 'widthScale', l: 'Width', t: 'range', min: 0.6, max: 1.5, step: 0.02 },
+    { k: 'roundness', l: 'Bowl roundness', t: 'range', min: 0.75, max: 1.3, step: 0.02 },
+    { k: 'aperture', l: 'Apertures', t: 'select', o: ['auto', 'closed', 'semi', 'open'] },
     { k: 'xHeightScale', l: 'X-height', t: 'range', min: 0.85, max: 1.45, step: 0.02 },
+    { k: 'ascenderScale', l: 'Ascenders', t: 'range', min: 0.8, max: 1.25, step: 0.02 },
+    { k: 'descenderScale', l: 'Descenders', t: 'range', min: 0.7, max: 1.35, step: 0.02 },
     { k: 'crossbarShift', l: 'Crossbar Y', t: 'range', min: -10, max: 10, step: 1 },
     { k: 'slant', l: 'Base slant', t: 'range', min: -20, max: 25, step: 1 },
+    { k: 'italicAngle', l: 'Italic angle', t: 'range', min: 4, max: 24, step: 1 },
     { k: 'spacing', l: 'Tracking', t: 'range', min: -10, max: 30, step: 1 },
+    { k: 'lineHeight', l: 'Line height', t: 'range', min: 0.85, max: 1.8, step: 0.04 },
   ];
   const TYPE_SERIFS = [
     { k: 'serif', l: 'Serifs', t: 'check' },
@@ -65,21 +75,30 @@
     { k: 'serifThick', l: 'Serif thick', t: 'range', min: 0.3, max: 1.2, step: 0.05 },
     { k: 'bracketSize', l: 'Bracket curve', t: 'range', min: 0, max: 1.2, step: 0.05 },
     { k: 'terminalBalls', l: 'Ball terminals', t: 'select', o: ['none', 'ball', 'teardrop'] },
+    { k: 'stemFlare', l: 'Stem flare', t: 'range', min: 0, max: 1, step: 0.05 },
+    { k: 'tittleStyle', l: 'Dots (i / j)', t: 'select', o: ['round', 'square', 'diamond'] },
   ];
   const TYPE_FEATURES = [
-    { k: 'scriptMode', l: 'Script mode', t: 'select', o: ['none', 'casual', 'formal'] },
+    { k: 'scriptMode', l: 'Script mode', t: 'select', o: ['none', 'handwritten', 'casual', 'formal'] },
     { k: 'monospace', l: 'Monospace', t: 'check' },
     { k: 'stencil', l: 'Stencil cuts', t: 'check' },
     { k: 'smallCaps', l: 'Small caps', t: 'check' },
+    { k: 'allCaps', l: 'All caps', t: 'check' },
     { k: 'aStyle', l: 'Letter a', t: 'select', o: ['auto', 'double', 'single', 'cursive'] },
     { k: 'gStyle', l: 'Letter g', t: 'select', o: ['auto', 'double', 'single', 'cursive'] },
     { k: 'rStyle', l: 'Capital R', t: 'select', o: ['auto', 'curved', 'straight'] },
     { k: 'mStyle', l: 'Capital M', t: 'select', o: ['auto', 'vertical', 'splayed'] },
+    { k: 'gCapStyle', l: 'Capital G', t: 'select', o: ['auto', 'spurred', 'geometric'] },
+    { k: 'qStyle', l: 'Capital Q', t: 'select', o: ['auto', 'crossing', 'classic'] },
+    { k: 'iCapStyle', l: 'Capital I', t: 'select', o: ['auto', 'plain', 'barred'] },
+    { k: 'lStyle', l: 'Letter l', t: 'select', o: ['auto', 'plain', 'tailed', 'barred'] },
+    { k: 'yStyle', l: 'Letter y', t: 'select', o: ['auto', 'curved', 'straight'] },
     { k: 'zeroStyle', l: 'Digit 0', t: 'select', o: ['plain', 'slashed', 'dotted'] },
     { k: 'sevenStyle', l: 'Digit 7', t: 'select', o: ['plain', 'crossed'] },
+    { k: 'zStyle', l: 'Letter Z / z', t: 'select', o: ['plain', 'crossed'] },
   ];
 
-  // ---------- Categorized Icon Presets (29 distinct presets in 5 groups) ----------
+  // ---------- Categorized Icon Presets (30 distinct presets in 5 groups) ----------
   const ICON_PRESET_GROUPS = [
     {
       label: 'FontAwesome Classic',
@@ -118,21 +137,22 @@
     {
       label: 'Typography-Matched Icons',
       presets: {
-        'Times Editorial Match': { fillMode: 'outline', weight: 7, contrast: 0.52, widthScale: 0.94, cap: 'butt', join: 'miter' },
-        'Playfair Didone Match': { fillMode: 'outline', weight: 6.5, contrast: 0.74, widthScale: 1.04, cap: 'butt', join: 'miter' },
+        'Times Editorial Match': { fillMode: 'outline', weight: 9.2, contrast: 0.58, widthScale: 0.94, cap: 'butt', join: 'miter' },
+        'Playfair Didone Match': { fillMode: 'outline', weight: 10, contrast: 0.78, widthScale: 1.04, cap: 'butt', join: 'miter' },
         'Inter / Helvetica Match': { fillMode: 'outline', weight: 7.8, contrast: 0.05, widthScale: 0.97, cap: 'butt', join: 'round' },
-        'Futura Geometric Match': { fillMode: 'outline', weight: 7.2, contrast: 0, widthScale: 1.12, cap: 'square', join: 'miter', cornerSharpness: 0.35 },
-        'Courier Mono Slab': { fillMode: 'outline', weight: 8.2, contrast: 0, widthScale: 1, cap: 'square', join: 'bevel' },
+        'Futura Geometric Match': { fillMode: 'outline', weight: 7.5, contrast: 0, widthScale: 1.12, cap: 'square', join: 'miter', cornerSharpness: 0.42 },
+        'Courier Mono Slab': { fillMode: 'outline', weight: 8.4, contrast: 0, widthScale: 1, cap: 'square', join: 'bevel' },
       },
     },
     {
       label: 'Badges & Brand Buttons',
       presets: {
         'Official Brand Colors': { fillMode: 'solid', weight: 10, useBrandColor: true },
-        'Brand Social Circles': { fillMode: 'solid', weight: 10, badge: 'circle', color: '#ffffff', useBrandColor: true, badgePad: 16 },
-        'iOS App Tile': { fillMode: 'solid', weight: 10, badge: 'rounded', color: '#ffffff', badgeColor: '#0ea5e9', shadow: 'flat', shadowLen: 5, shadowOpacity: 0.3 },
-        'Pop Long Shadow': { fillMode: 'solid', weight: 10, badge: 'circle', color: '#ffffff', badgeColor: '#f43f5e', shadow: 'long', shadowColor: '#9f1239', shadowLen: 28, shadowOpacity: 1 },
-        'Cyber Yellow Square': { fillMode: 'outline', badge: 'square', color: '#111827', badgeColor: '#fde047', weight: 9, cap: 'square', join: 'miter' },
+        'Brand Social Circles': { fillMode: 'solid', weight: 10, badge: 'circle', badgeStyle: 'solid', color: '#ffffff', useBrandColor: true, badgePad: 16 },
+        'SaaS Soft Tinted Pill': { fillMode: 'outline', weight: 7.5, badge: 'rounded', badgeStyle: 'soft', color: '#4f46e5', badgeColor: '#4f46e5', useBrandColor: true, badgePad: 18 },
+        'iOS App Tile': { fillMode: 'solid', weight: 10, badge: 'rounded', badgeStyle: 'solid', color: '#ffffff', badgeColor: '#0ea5e9', shadow: 'flat', shadowLen: 5, shadowOpacity: 0.3 },
+        'Pop Long Shadow': { fillMode: 'solid', weight: 10, badge: 'circle', badgeStyle: 'solid', color: '#ffffff', badgeColor: '#f43f5e', shadow: 'long', shadowColor: '#9f1239', shadowLen: 28, shadowOpacity: 1 },
+        'Cyber Yellow Square': { fillMode: 'outline', badge: 'square', badgeStyle: 'solid', color: '#111827', badgeColor: '#fde047', weight: 9, cap: 'square', join: 'miter' },
       },
     },
   ];
@@ -144,43 +164,43 @@
       presets: {
         'Times New Roman': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.66, stressAngle: -16,
-          terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.68,
-          widthScale: 0.92, xHeightScale: 1.22, spacing: 0, weightScale: 0.86,
+          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.68,
+          widthScale: 0.92, roundness: 0.96, aperture: 'semi', xHeightScale: 1.22, ascenderScale: 1.02, descenderScale: 1.0, spacing: 0, weightScale: 0.86,
         },
         'Georgia': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.56, stressAngle: -10,
-          terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.62, bracketSize: 0.6,
-          widthScale: 1.03, xHeightScale: 1.26, spacing: 1, weightScale: 0.95,
+          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.62, bracketSize: 0.6,
+          widthScale: 1.03, roundness: 1.06, aperture: 'semi', xHeightScale: 1.26, ascenderScale: 1.02, spacing: 1, weightScale: 0.95,
         },
         'Garamond (EB Garamond)': {
           archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.58, stressAngle: -22,
-          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.55,
-          widthScale: 0.9, xHeightScale: 1.04, spacing: 0, weightScale: 0.82,
+          terminalBalls: 'teardrop', tittleStyle: 'round', cap: 'butt', join: 'round', serifLen: 9.2, serifThick: 0.48, bracketSize: 0.55,
+          widthScale: 0.90, roundness: 1.02, aperture: 'open', xHeightScale: 1.03, ascenderScale: 1.08, descenderScale: 1.08, spacing: 0, weightScale: 0.82,
         },
         'Baskerville': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.68, stressAngle: -8,
-          terminalBalls: 'teardrop', cap: 'butt', join: 'bevel', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.72,
-          widthScale: 0.98, xHeightScale: 1.14, spacing: 1, weightScale: 0.88,
+          terminalBalls: 'teardrop', tittleStyle: 'round', gStyle: 'double', qStyle: 'classic', cap: 'butt', join: 'bevel', serifLen: 9.2, serifThick: 0.46, bracketSize: 0.72,
+          widthScale: 0.98, roundness: 1.04, aperture: 'semi', xHeightScale: 1.14, ascenderScale: 1.05, spacing: 1, weightScale: 0.88,
         },
         'Caslon (Adobe Caslon)': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.60, stressAngle: -15,
-          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 9.0, serifThick: 0.54, bracketSize: 0.65,
-          widthScale: 0.95, xHeightScale: 1.12, spacing: 0, weightScale: 0.88,
+          terminalBalls: 'teardrop', tittleStyle: 'round', cap: 'butt', join: 'round', serifLen: 9.0, serifThick: 0.54, bracketSize: 0.65,
+          widthScale: 0.95, roundness: 1.0, aperture: 'semi', xHeightScale: 1.10, ascenderScale: 1.07, descenderScale: 1.06, spacing: 0, weightScale: 0.88,
         },
         'Palatino / Book Antiqua': {
           archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.48, stressAngle: -18,
-          terminalBalls: 'none', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.56, bracketSize: 0.45,
-          widthScale: 1.03, xHeightScale: 1.18, spacing: 1, weightScale: 0.90,
+          terminalBalls: 'none', tittleStyle: 'diamond', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.56, bracketSize: 0.45,
+          widthScale: 1.04, roundness: 1.05, aperture: 'open', xHeightScale: 1.18, ascenderScale: 1.04, spacing: 1, weightScale: 0.90,
         },
         'Merriweather': {
           archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.46, stressAngle: -12,
-          terminalBalls: 'none', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.68, bracketSize: 0.5,
-          widthScale: 1.02, xHeightScale: 1.30, spacing: 1, weightScale: 0.96,
+          terminalBalls: 'none', tittleStyle: 'round', cap: 'butt', join: 'round', serifLen: 9.2, serifThick: 0.68, bracketSize: 0.5,
+          widthScale: 1.02, roundness: 1.02, aperture: 'open', xHeightScale: 1.29, spacing: 1, weightScale: 0.96,
         },
         'Spectral / Lora': {
           archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.54, stressAngle: -14,
-          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.5,
-          widthScale: 0.97, xHeightScale: 1.20, spacing: 0, weightScale: 0.87,
+          terminalBalls: 'teardrop', tittleStyle: 'round', cap: 'butt', join: 'round', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.5,
+          widthScale: 0.97, roundness: 1.02, aperture: 'open', xHeightScale: 1.20, spacing: 0, weightScale: 0.87,
         },
       },
     },
@@ -189,23 +209,23 @@
       presets: {
         'Playfair Display': {
           archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.78, stressAngle: 0,
-          terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 10.5, serifThick: 0.36, bracketSize: 0.15,
-          widthScale: 1.0, xHeightScale: 1.22, spacing: 1, weightScale: 0.94,
+          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'bevel', serifLen: 10.2, serifThick: 0.36, bracketSize: 0.15,
+          widthScale: 1.0, roundness: 1.02, aperture: 'closed', xHeightScale: 1.22, spacing: 1, weightScale: 0.96,
         },
         'Bodoni / Didot': {
           archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.84, stressAngle: 0,
-          terminalBalls: 'ball', cap: 'butt', join: 'miter', serifLen: 11.0, serifThick: 0.32, bracketSize: 0,
-          widthScale: 0.96, xHeightScale: 1.14, spacing: 1, weightScale: 0.90,
+          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'miter', serifLen: 10.5, serifThick: 0.32, bracketSize: 0,
+          widthScale: 0.96, roundness: 0.98, aperture: 'closed', xHeightScale: 1.14, ascenderScale: 1.04, spacing: 1, weightScale: 0.94,
         },
         'Cormorant Garamond': {
-          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.66, stressAngle: -20,
-          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 10.0, serifThick: 0.42, bracketSize: 0.5,
-          widthScale: 0.92, xHeightScale: 0.98, spacing: 1, weightScale: 0.78,
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.68, stressAngle: -20,
+          terminalBalls: 'teardrop', tittleStyle: 'diamond', cap: 'butt', join: 'round', serifLen: 9.8, serifThick: 0.42, bracketSize: 0.5,
+          widthScale: 0.92, roundness: 1.04, aperture: 'open', xHeightScale: 0.96, ascenderScale: 1.12, descenderScale: 1.12, spacing: 1, weightScale: 0.80,
         },
         'Cinzel (Roman Inscriptional)': {
           archetype: 'geometric', serif: true, serifStyle: 'wedge', contrast: 0.52, stressAngle: -12,
-          smallCaps: true, cap: 'butt', join: 'miter', serifLen: 9, serifThick: 0.5,
-          widthScale: 1.06, xHeightScale: 1.15, spacing: 4, weightScale: 0.85,
+          smallCaps: true, cap: 'butt', join: 'miter', serifLen: 8.8, serifThick: 0.5,
+          widthScale: 1.06, roundness: 1.12, xHeightScale: 1.15, spacing: 4, weightScale: 0.86,
         },
       },
     },
@@ -214,27 +234,33 @@
       presets: {
         'Helvetica Neue / Arial': {
           archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
-          rStyle: 'curved', aStyle: 'double', gStyle: 'single', widthScale: 0.97, xHeightScale: 1.26, spacing: 0, weightScale: 0.95,
+          aperture: 'closed', tittleStyle: 'square', rStyle: 'curved', aStyle: 'double', gStyle: 'single', gCapStyle: 'spurred',
+          widthScale: 0.97, roundness: 1.0, xHeightScale: 1.26, spacing: 0, weightScale: 0.96,
         },
         'Inter': {
           archetype: 'grotesque', serif: false, contrast: 0.05, cap: 'butt', join: 'round',
-          rStyle: 'straight', lStyle: 'plain', widthScale: 0.97, xHeightScale: 1.29, spacing: 0, weightScale: 0.92,
+          aperture: 'semi', tittleStyle: 'square', rStyle: 'straight', lStyle: 'plain', aStyle: 'double', gStyle: 'single',
+          widthScale: 0.97, roundness: 1.02, xHeightScale: 1.29, spacing: 0, weightScale: 0.92,
         },
         'Roboto': {
           archetype: 'grotesque', serif: false, contrast: 0.06, cap: 'butt', join: 'round',
-          rStyle: 'straight', gStyle: 'single', widthScale: 0.93, xHeightScale: 1.27, spacing: 0, weightScale: 0.92,
+          aperture: 'closed', tittleStyle: 'round', rStyle: 'straight', gStyle: 'single',
+          widthScale: 0.92, roundness: 0.96, xHeightScale: 1.27, spacing: 0, weightScale: 0.93,
         },
         'Open Sans / Noto Sans': {
-          archetype: 'serif', serif: false, contrast: 0.10, cap: 'butt', join: 'round',
-          aStyle: 'double', gStyle: 'double', iCapStyle: 'barred', widthScale: 0.99, xHeightScale: 1.27, spacing: 1, weightScale: 0.90,
+          archetype: 'humanist', serif: false, contrast: 0.10, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'square', aStyle: 'double', gStyle: 'double', iCapStyle: 'barred',
+          widthScale: 0.99, roundness: 1.03, xHeightScale: 1.27, spacing: 1, weightScale: 0.90,
         },
         'Franklin / News Gothic': {
           archetype: 'grotesque', serif: false, contrast: 0.15, cap: 'butt', join: 'bevel',
-          gStyle: 'double', widthScale: 0.89, xHeightScale: 1.24, spacing: 0, weightScale: 1.02,
+          aperture: 'closed', tittleStyle: 'square', gStyle: 'double',
+          widthScale: 0.88, roundness: 0.94, xHeightScale: 1.24, spacing: 0, weightScale: 1.04,
         },
         'Verdana / Tahoma': {
-          archetype: 'grotesque', serif: false, contrast: 0.06, cap: 'butt', join: 'round',
-          iCapStyle: 'barred', widthScale: 1.10, xHeightScale: 1.32, spacing: 2, weightScale: 0.92,
+          archetype: 'humanist', serif: false, contrast: 0.06, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'square', iCapStyle: 'barred', jStyle: 'plain',
+          widthScale: 1.10, roundness: 1.08, xHeightScale: 1.31, spacing: 2, weightScale: 0.92,
         },
       },
     },
@@ -243,27 +269,33 @@
       presets: {
         'Futura': {
           archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'miter',
-          aStyle: 'single', gStyle: 'single', mStyle: 'splayed', widthScale: 1.03, xHeightScale: 1.06, spacing: 2, weightScale: 0.94,
+          roundness: 1.15, aperture: 'semi', tittleStyle: 'round', aStyle: 'single', gStyle: 'single', gCapStyle: 'geometric', mStyle: 'splayed', yStyle: 'straight',
+          widthScale: 1.0, xHeightScale: 1.04, ascenderScale: 1.08, spacing: 2, weightScale: 0.94,
         },
         'Montserrat / Gotham': {
           archetype: 'geometric', serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
-          aStyle: 'double', gStyle: 'single', mStyle: 'vertical', widthScale: 1.06, xHeightScale: 1.22, spacing: 2, weightScale: 0.98,
+          roundness: 1.09, aperture: 'semi', tittleStyle: 'square', aStyle: 'double', gStyle: 'single', gCapStyle: 'spurred', mStyle: 'vertical',
+          widthScale: 1.05, xHeightScale: 1.22, spacing: 2, weightScale: 0.98,
         },
         'Poppins / Century Gothic': {
           archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'round',
-          aStyle: 'single', gStyle: 'single', widthScale: 1.05, xHeightScale: 1.25, spacing: 1, weightScale: 0.94,
+          roundness: 1.14, aperture: 'semi', tittleStyle: 'round', aStyle: 'single', gStyle: 'single', gCapStyle: 'geometric',
+          widthScale: 1.03, xHeightScale: 1.24, spacing: 1, weightScale: 0.94,
         },
         'Gill Sans / Optima': {
-          archetype: 'serif', serif: false, contrast: 0.28, stressAngle: -12, cap: 'butt', join: 'round',
-          aStyle: 'double', gStyle: 'double', mStyle: 'splayed', widthScale: 0.95, xHeightScale: 1.14, spacing: 1, weightScale: 0.92,
+          archetype: 'humanist', serif: false, stemFlare: 0.65, contrast: 0.28, stressAngle: -12, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'round', aStyle: 'double', gStyle: 'double', mStyle: 'splayed',
+          widthScale: 0.95, roundness: 1.06, xHeightScale: 1.14, spacing: 1, weightScale: 0.92,
         },
         'Trebuchet / Fira Sans': {
-          archetype: 'grotesque', serif: false, contrast: 0.12, cap: 'butt', join: 'round',
-          aStyle: 'double', gStyle: 'double', lStyle: 'tailed', widthScale: 0.95, xHeightScale: 1.25, spacing: 0, weightScale: 0.94,
+          archetype: 'humanist', serif: false, contrast: 0.12, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'round', aStyle: 'double', gStyle: 'double', lStyle: 'tailed',
+          widthScale: 0.95, xHeightScale: 1.25, spacing: 0, weightScale: 0.94,
         },
         'Nunito / Quicksand (Rounded)': {
           archetype: 'geometric', serif: false, contrast: 0, cap: 'round', join: 'round',
-          aStyle: 'single', lStyle: 'tailed', widthScale: 1.02, xHeightScale: 1.22, spacing: 2, weightScale: 0.96,
+          roundness: 1.10, aperture: 'open', tittleStyle: 'round', aStyle: 'single', lStyle: 'tailed',
+          widthScale: 1.02, xHeightScale: 1.22, spacing: 2, weightScale: 0.96,
         },
       },
     },
@@ -272,32 +304,32 @@
       presets: {
         'Courier Prime (Monospace)': {
           archetype: 'serif', serif: true, serifStyle: 'rounded-slab', contrast: 0, cap: 'round', join: 'round',
-          monospace: true, serifLen: 10.5, serifThick: 0.82, xHeightScale: 1.2, widthScale: 1.0, weightScale: 0.78,
+          monospace: true, serifLen: 8.5, serifThick: 0.82, xHeightScale: 1.2, widthScale: 1.0, weightScale: 0.78,
         },
         'JetBrains / Fira Code': {
           archetype: 'grotesque', serif: false, contrast: 0, cap: 'butt', join: 'round',
-          monospace: true, zeroStyle: 'slashed', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.26, widthScale: 0.96, weightScale: 0.88,
+          monospace: true, tittleStyle: 'square', zeroStyle: 'slashed', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.26, widthScale: 0.96, weightScale: 0.88,
         },
         'IBM Plex Mono': {
           archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'miter',
-          monospace: true, zeroStyle: 'dotted', aStyle: 'double', gStyle: 'double', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.25, widthScale: 0.98, weightScale: 0.88,
+          monospace: true, tittleStyle: 'square', zeroStyle: 'dotted', aStyle: 'double', gStyle: 'double', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.25, widthScale: 0.98, weightScale: 0.88,
         },
         'Space Mono': {
           archetype: 'geometric', serif: false, contrast: 0.05, cap: 'square', join: 'bevel',
-          monospace: true, zeroStyle: 'dotted', rStyle: 'straight', xHeightScale: 1.22, widthScale: 1.0, weightScale: 0.90,
+          monospace: true, tittleStyle: 'square', zeroStyle: 'dotted', rStyle: 'straight', xHeightScale: 1.22, widthScale: 1.0, weightScale: 0.90,
         },
         'Rockwell (Geometric Slab)': {
           archetype: 'geometric', serif: true, serifStyle: 'slab', contrast: 0.05, cap: 'butt', join: 'miter',
-          serifLen: 10, serifThick: 0.95, aStyle: 'double', widthScale: 1.02, xHeightScale: 1.18, spacing: 1, weightScale: 0.98,
+          roundness: 1.08, serifLen: 9.2, serifThick: 0.92, aStyle: 'double', widthScale: 1.02, xHeightScale: 1.18, spacing: 1, weightScale: 0.96,
         },
         'Clarendon / Sentinel': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.42, stressAngle: 0,
-          terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 10.5, serifThick: 0.85, bracketSize: 0.75,
-          widthScale: 1.03, xHeightScale: 1.22, spacing: 1, weightScale: 0.98,
+          terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.82, bracketSize: 0.75,
+          widthScale: 1.02, xHeightScale: 1.22, spacing: 1, weightScale: 0.96,
         },
         'Roboto Slab / Zilla Slab': {
           archetype: 'grotesque', serif: true, serifStyle: 'slab', contrast: 0.14, cap: 'butt', join: 'round',
-          serifLen: 9.0, serifThick: 0.78, widthScale: 0.97, xHeightScale: 1.26, spacing: 0, weightScale: 0.92,
+          aperture: 'closed', serifLen: 8.5, serifThick: 0.76, widthScale: 0.97, xHeightScale: 1.26, spacing: 0, weightScale: 0.92,
         },
       },
     },
@@ -305,24 +337,24 @@
       label: 'Scripts, Calligraphy & Handwriting',
       presets: {
         'Pacifico (Brush Script)': {
-          scriptMode: 'casual', contrast: 0.42, stressAngle: -18, slant: 14, cap: 'round', join: 'round',
-          widthScale: 0.98, spacing: 0, weightScale: 0.96,
+          scriptMode: 'casual', contrast: 0.28, stressAngle: -14, slant: 9, cap: 'round', join: 'round',
+          widthScale: 1.02, xHeightScale: 1.12, spacing: 0, weightScale: 1.12,
         },
         'Great Vibes (Calligraphy)': {
-          scriptMode: 'formal', contrast: 0.76, stressAngle: -26, slant: 22, cap: 'round', join: 'round',
-          widthScale: 0.96, spacing: 0, weightScale: 0.88,
+          scriptMode: 'formal', contrast: 0.78, stressAngle: -28, slant: 22, cap: 'round', join: 'round',
+          widthScale: 0.96, descenderScale: 1.18, lineHeight: 1.28, spacing: 0, weightScale: 0.84,
         },
         'Dancing Script': {
-          scriptMode: 'casual', contrast: 0.34, stressAngle: -14, slant: 11, cap: 'round', join: 'round',
-          widthScale: 0.95, xHeightScale: 1.18, spacing: 1, weightScale: 0.88,
+          scriptMode: 'casual', contrast: 0.44, stressAngle: -16, slant: 13, cap: 'round', join: 'round',
+          widthScale: 0.96, xHeightScale: 1.20, spacing: 1, weightScale: 0.88,
         },
         'Caveat (Handwritten)': {
-          scriptMode: 'casual', contrast: 0.2, stressAngle: -10, slant: 8, cap: 'round', join: 'round',
-          widthScale: 0.94, spacing: 2, weightScale: 0.78,
+          scriptMode: 'handwritten', archetype: 'humanist', serif: false, contrast: 0.18, stressAngle: -12, slant: 9, cap: 'round', join: 'round',
+          aperture: 'open', tittleStyle: 'round', widthScale: 0.93, xHeightScale: 1.18, spacing: 1, weightScale: 0.80,
         },
         'Architects Daughter (Drafting)': {
-          archetype: 'geometric', serif: false, contrast: 0.14, slant: 3, cap: 'round', join: 'round',
-          aStyle: 'single', gStyle: 'single', widthScale: 1.04, xHeightScale: 1.24, spacing: 2, weightScale: 0.82,
+          scriptMode: 'handwritten', archetype: 'geometric', serif: false, contrast: 0.10, slant: 3, cap: 'round', join: 'round',
+          roundness: 1.08, aperture: 'open', aStyle: 'single', gStyle: 'single', widthScale: 1.04, xHeightScale: 1.24, spacing: 2, weightScale: 0.82,
         },
       },
     },
@@ -330,28 +362,28 @@
       label: 'Display, Poster & Unique',
       presets: {
         'Bebas Neue / Impact': {
-          archetype: 'grotesque', serif: false, contrast: 0.12, cap: 'butt', join: 'bevel',
-          widthScale: 0.72, xHeightScale: 1.42, spacing: -1, weightScale: 1.28,
+          archetype: 'grotesque', allCaps: true, serif: false, contrast: 0.10, cap: 'butt', join: 'bevel',
+          aperture: 'closed', widthScale: 0.72, xHeightScale: 1.40, lineHeight: 0.98, spacing: 0, weightScale: 1.24,
         },
         'Oswald / Anton (Condensed)': {
           archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
-          widthScale: 0.78, xHeightScale: 1.36, spacing: 0, weightScale: 1.15,
+          aperture: 'closed', tittleStyle: 'square', widthScale: 0.76, xHeightScale: 1.34, spacing: 0, weightScale: 1.15,
         },
         'Unifraktur (Blackletter)': {
-          archetype: 'blackletter', serif: true, serifStyle: 'diamond', contrast: 0.72, stressAngle: 38,
-          cap: 'butt', join: 'bevel', widthScale: 0.9, xHeightScale: 1.22, spacing: 1, weightScale: 1.08,
+          archetype: 'blackletter', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.72, stressAngle: 38,
+          cap: 'butt', join: 'miter', widthScale: 0.92, xHeightScale: 1.22, spacing: 1, weightScale: 1.05,
         },
         'Stardos (Military Stencil)': {
           archetype: 'grotesque', stencil: true, serif: false, contrast: 0.25, cap: 'butt', join: 'bevel',
           widthScale: 1.02, xHeightScale: 1.25, spacing: 2, weightScale: 1.2,
         },
         'Limelight (Art Deco)': {
-          archetype: 'geometric', serif: false, contrast: 0.68, crossbarShift: 9, cap: 'butt', join: 'miter',
-          aStyle: 'single', mStyle: 'splayed', widthScale: 1.12, xHeightScale: 1.1, spacing: 4, weightScale: 1.05,
+          archetype: 'geometric', serif: false, contrast: 0.70, crossbarShift: 9, cap: 'butt', join: 'miter',
+          roundness: 1.14, aStyle: 'single', mStyle: 'splayed', gCapStyle: 'geometric', widthScale: 1.10, xHeightScale: 1.1, spacing: 4, weightScale: 1.05,
         },
         'Playbill (Western Slab)': {
           archetype: 'serif', serif: true, serifStyle: 'slab', reverseContrast: true, contrast: 0.62,
-          cap: 'butt', join: 'bevel', serifLen: 11, serifThick: 1.15, widthScale: 0.88, xHeightScale: 1.24, spacing: 2, weightScale: 1.1,
+          cap: 'butt', join: 'bevel', serifLen: 9.5, serifThick: 1.15, widthScale: 0.88, xHeightScale: 1.24, spacing: 2, weightScale: 1.08,
         },
       },
     },
@@ -984,10 +1016,12 @@
     } else if (pmode === 'compare') {
       const refCss = PRESET_REF_FONTS[state.type.preset] || 'serif';
       const itCss = state.type.previewItalic ? 'italic' : 'normal';
+      const curSt = typeStyle();
+      const caseCss = curSt.allCaps ? ';text-transform:uppercase' : curSt.smallCaps ? ';font-variant:small-caps' : '';
       const esc = state.type.text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       prevEl.innerHTML = `<div class="cmp-box">
         <div class="msg">System / Browser Reference (${escHtml(state.type.preset)}):</div>
-        <div class="cmp-ref" style="font-family:${refCss};font-weight:${state.type.previewWeight};font-style:${itCss}">${esc}</div>
+        <div class="cmp-ref" style="font-family:${refCss};font-weight:${state.type.previewWeight};font-style:${itCss}${caseCss}">${esc}</div>
         <div class="msg">Your Tweakable Iris Font:</div>
         ${textSvg()}
       </div>`;

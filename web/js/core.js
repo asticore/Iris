@@ -654,15 +654,18 @@
     cornerSharpness: 0, bodyScale: 1, bodyWeight: 1, detailScale: 1,
     partStyle: 'unified', // 'unified' | 'duotone' | 'duotone-reverse' | 'two-color' | 'tinted-outline' | 'solid-head' | 'solid-body'
     secondaryColor: '#6366f1', secondaryOpacity: 0.38, strokeDash: 'solid',
-    rotate: 0, flipH: false, iconOverrides: null,
+    rotate: 0, flipH: false, flipV: false, iconOverrides: null,
     // typography anatomy & proportions
     serif: false, serifStyle: 'bracketed', serifLen: 10.5, serifThick: 0.55, bracketSize: 0.65,
     terminalBalls: 'none', // 'none' | 'ball' | 'teardrop'
+    stemFlare: 0, tittleStyle: 'round', // 'round' | 'square' | 'diamond'
     contrast: 0, stressAngle: 0, reverseContrast: false,
     slant: 0, italic: false, italicAngle: 12,
-    widthScale: 1, xHeightScale: 1.15, crossbarShift: 0, spacing: 0,
-    monospace: false, stencil: false, smallCaps: false,
-    archetype: 'sans', scriptMode: 'none', // 'none' | 'casual' | 'formal'
+    widthScale: 1, roundness: 1, aperture: 'auto', // 'auto' | 'closed' | 'semi' | 'open'
+    xHeightScale: 1.15, ascenderScale: 1, descenderScale: 1, lineHeight: 1.16,
+    crossbarShift: 0, spacing: 0,
+    monospace: false, stencil: false, smallCaps: false, allCaps: false,
+    archetype: 'serif', scriptMode: 'none', // 'none' | 'handwritten' | 'casual' | 'formal'
     // letterform alternates
     aStyle: 'auto', gStyle: 'auto', mStyle: 'auto', rStyle: 'auto', gCapStyle: 'auto', qStyle: 'auto', yStyle: 'auto',
     iCapStyle: 'auto', lStyle: 'auto', zeroStyle: 'plain', sevenStyle: 'plain', zStyle: 'plain',
@@ -670,7 +673,7 @@
     glyphOverrides: null,
     // composition
     color: '#111827', useBrandColor: false,
-    badge: 'none', badgeColor: '#4f46e5', badgePad: 14, pad: 8,
+    badge: 'none', badgeStyle: 'solid', badgeColor: '#4f46e5', badgePad: 14, pad: 8,
     shadow: 'none', shadowColor: '#000000', shadowOpacity: 0.35, shadowAngle: 45, shadowLen: 6,
   };
 
@@ -684,13 +687,13 @@
 
   // ---------- anatomical serif polygon builders ----------
   // Builds a single serif/beak/ball polygon in un-contrasted glyph space (so broad-nib contrast won't crush thin serifs to 0)
-  function buildSerifPolys(anchor, st, stemW, horizW) {
+  function buildSerifPolys(anchor, st, stemW, horizW, serifScale = 1) {
     const kind = anchor.kind;
     const x = anchor.x, y = anchor.y;
     const style = st.serifStyle === 'none' ? 'bracketed' : (st.serifStyle || 'bracketed');
-    const compact = kind === 'foot-compact' ? 0.7 : 1;
-    const hw = stemW / 2;
-    const ext = Math.max(2.5, st.serifLen * compact);
+    const compact = (kind === 'foot-compact' ? 0.68 : (anchor.compactScale || 1)) * serifScale;
+    const hw = (anchor.localW || stemW) / 2;
+    const ext = Math.max(2.0, st.serifLen * compact);
     const ft = style === 'hairline'
       ? Math.max(1.3, Math.min(2.6, horizW * 0.65))
       : style === 'slab' || style === 'rounded-slab'
@@ -876,7 +879,7 @@
     const alts = (G.IRIS_GLYPH_ALTS && G.IRIS_GLYPH_ALTS[ch]) || null;
     if (ov && ov.variant && alts && alts[ov.variant]) return alts[ov.variant];
 
-    if (st.scriptMode && st.scriptMode !== 'none' && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[ch]) {
+    if ((st.scriptMode === 'casual' || st.scriptMode === 'formal') && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[ch]) {
       return G.IRIS_SCRIPT_GLYPHS[ch];
     }
     if (st.archetype === 'blackletter' && G.IRIS_BLACKLETTER_GLYPHS && G.IRIS_BLACKLETTER_GLYPHS[ch]) {
@@ -884,6 +887,13 @@
     }
 
     if (alts) {
+      if (st.scriptMode === 'handwritten') {
+        if (ch === 'a' && alts.cursive) return alts.cursive;
+        if (ch === 'g' && alts.cursive) return alts.cursive;
+        if (ch === 'l' && alts.tailed) return alts.tailed;
+        if (ch === 'y' && alts.curved) return alts.curved;
+        if (ch === 'f' && alts.italic) return alts.italic;
+      }
       if (st.italic && ch === 'a' && alts.cursive) return alts.cursive;
       if (st.italic && ch === 'f' && alts.italic) return alts.italic;
       const mapKey = {
@@ -896,14 +906,15 @@
       if (!mapKey || mapKey === 'auto') {
         const isRoman = st.serif || st.archetype === 'serif';
         const isGrotesque = st.archetype === 'grotesque';
-        if (ch === 'a' && (isRoman || isGrotesque || st.monospace) && alts.double) return alts.double;
-        if (ch === 'g' && isRoman && !st.monospace && alts.double) return alts.double;
+        const isHumanist = st.archetype === 'humanist';
+        if (ch === 'a' && (isRoman || isGrotesque || isHumanist || st.monospace) && alts.double) return alts.double;
+        if (ch === 'g' && (isRoman || isHumanist) && !st.monospace && alts.double) return alts.double;
         if (ch === 'R' && (isRoman || isGrotesque) && alts.curved) return alts.curved;
         if (ch === 'Q' && isRoman && alts.classic) return alts.classic;
         if (ch === 'I' && st.monospace && alts.barred) return alts.barred;
         if (ch === 'l' && st.monospace && alts.barred) return alts.barred;
         if (ch === 'G' && st.archetype === 'geometric' && alts.geometric) return alts.geometric;
-        if (ch === 'M' && st.archetype === 'geometric' && alts.splayed) return alts.splayed;
+        if (ch === 'M' && (st.archetype === 'geometric' || isHumanist) && alts.splayed) return alts.splayed;
         if (ch === 'y' && st.archetype === 'geometric' && alts.straight) return alts.straight;
       }
     }
@@ -989,35 +1000,37 @@
         const nearBase = Math.abs(py - yBase) < 2.2;
         const nearDesc = Math.abs(py - yDesc) < 2.2;
 
-        // 1. Steep / Vertical stem ends on horizontal guides
-        if (Math.abs(dy) >= Math.abs(dx) * 1.15 && (nearCap || nearX || nearBase || nearDesc)) {
+        // 1. Steep / Vertical / Diagonal stem ends on horizontal guides
+        const isDiagSerifChar = ch && 'AVWXYKvwxyk'.includes(ch);
+        if (Math.abs(dy) >= Math.abs(dx) * 0.52 && (nearCap || nearX || nearBase || nearDesc)) {
           if (ch === 't' && nearCap) continue;
           if (ch === 'T' && nearCap && meetsOther) continue;
           // Skip pointed V/W/N bottom vertices where two strokes meet
           if ((ch === 'V' || ch === 'W' || ch === 'v' || ch === 'w') && nearBase) continue;
+          const compactScale = isDiagSerifChar ? 0.72 : (ch === 'M' || ch === 'N') ? 0.80 : 1;
 
           if (nearCap || nearX) {
-            if (isLower && ch !== 'v' && ch !== 'w' && ch !== 'x' && ch !== 'y') {
-              add('head-left', 'Top head serif', px, py, { si, endIdx: e.idx, guideDir: -1 });
+            if (isLower && !isDiagSerifChar) {
+              add('head-left', 'Top head serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale });
             } else if (ch && leftWallCaps.includes(ch) && px < 24) {
-              add('cap-left', 'Top-left heel serif', px, py, { si, endIdx: e.idx, guideDir: -1 });
+              add('cap-left', 'Top-left heel serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale });
             } else if (ch === 'M' || ch === 'М' || ch === 'Μ') {
-              add(px < 35 ? 'cap-left' : 'cap-right', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1 });
+              add(px < 35 ? 'cap-left' : 'cap-right', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale });
             } else if (ch === 'N' || ch === 'Н' || ch === 'И') {
-              add(px < 35 && ch === 'N' ? 'cap-left' : 'cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1 });
+              add(px < 35 && ch === 'N' ? 'cap-left' : 'cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale });
             } else if (!meetsOther || ch === 'K' || ch === 'R' || ch === 'P' || ch === 'F' || ch === 'H') {
-              add('cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1 });
+              add('cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale });
             }
           } else {
             // Baseline or Descender foot
             if (isLower && ch && spurRightLower.includes(ch) && px > 28) {
-              add('spur-right', 'Right foot spur', px, py, { si, endIdx: e.idx, guideDir: 1 });
+              add('spur-right', 'Right foot spur', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale });
             } else if (ch && leftFootOnlyCaps.includes(ch) && px < 24) {
-              add('foot-left', 'Bottom-left heel serif', px, py, { si, endIdx: e.idx, guideDir: 1 });
+              add('foot-left', 'Bottom-left heel serif', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale });
             } else if (isLower && ch && compactLower.includes(ch)) {
-              add('foot-compact', 'Foot serif', px, py, { si, endIdx: e.idx, guideDir: 1 });
+              add('foot-compact', 'Foot serif', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale });
             } else if (!meetsOther || (ch && leftWallCaps.includes(ch))) {
-              add('foot-both', 'Foot serif', px, py, { si, endIdx: e.idx, guideDir: 1 });
+              add('foot-both', 'Foot serif', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale });
             }
           }
           continue;
@@ -1080,9 +1093,12 @@
       baseG = G.IRIS_GLYPHS[baseCh];
     }
 
-    // Small-caps substitution for lowercase a-z
+    // All-caps & Small-caps substitution for lowercase a-z
     let isSmallCap = false;
-    if (st.smallCaps && baseCh >= 'a' && baseCh <= 'z' && G.IRIS_GLYPHS && G.IRIS_GLYPHS[baseCh.toUpperCase()]) {
+    if (st.allCaps && baseCh >= 'a' && baseCh <= 'z' && G.IRIS_GLYPHS && G.IRIS_GLYPHS[baseCh.toUpperCase()]) {
+      baseCh = baseCh.toUpperCase();
+      baseG = G.IRIS_GLYPHS[baseCh];
+    } else if (st.smallCaps && baseCh >= 'a' && baseCh <= 'z' && G.IRIS_GLYPHS && G.IRIS_GLYPHS[baseCh.toUpperCase()]) {
       baseCh = baseCh.toUpperCase();
       baseG = G.IRIS_GLYPHS[baseCh];
       isSmallCap = true;
@@ -1091,30 +1107,87 @@
     const g = resolveBaseGlyph(baseCh, baseG, st, ov);
     if (!g || !g.s) return { polys: [], adv: 34 * st.widthScale + st.spacing, anchors: [] };
 
-    const isScript = Boolean(st.scriptMode && st.scriptMode !== 'none' && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[baseCh] === g);
+    const isScript = Boolean((st.scriptMode === 'casual' || st.scriptMode === 'formal') && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[baseCh] === g);
+    const isHandwritten = st.scriptMode === 'handwritten';
+    const isBlackletter = st.archetype === 'blackletter';
     const isLower = !isSmallCap && baseCh.toLowerCase() === baseCh && baseCh.toUpperCase() !== baseCh;
 
-    // Vertical proportional mapping (x-height scale, small-caps scale, crossbar shift)
+    // Vertical proportional mapping (x-height, ascender, descender, small-caps, crossbar)
     const xScale = isScript ? 1.0 : (st.xHeightScale || 1.0);
+    const ascScale = st.ascenderScale || 1.0;
+    const descScale = st.descenderScale || 1.0;
     const xTop = isSmallCap ? 33 : Math.max(25, Math.min(52, BASELINE - 33 * xScale));
-    const yTopCap = isSmallCap ? xTop : 15;
+    const ascTop = Math.max(3, BASELINE - 60 * ascScale);
+    const yTopCap = isSmallCap ? xTop : (isLower ? ascTop : 15);
+    const yDesc = BASELINE + 20 * descScale;
     const mapY = (y) => {
       if (isSmallCap) return BASELINE - ((BASELINE - y) * (BASELINE - xTop)) / 60;
-      if (isScript) return y;
-      if (y <= 15) return y;
-      if (y <= 42) return 15 + ((y - 15) * (xTop - 15)) / 27;
+      if (isScript) return y > 75 ? 75 + (y - 75) * descScale : y;
+      if (y <= 15) return isLower ? ascTop - (15 - y) : y;
+      if (y <= 42) {
+        const topRef = isLower ? ascTop : 15;
+        return topRef + ((y - 15) * (xTop - topRef)) / 27;
+      }
       if (y <= 75) return xTop + ((y - 42) * (75 - xTop)) / 33;
-      return y;
+      return 75 + (y - 75) * descScale;
     };
 
-    const ws = st.monospace ? st.widthScale * (58 / Math.max(42, g.w)) : st.widthScale;
-    const monoShiftX = st.monospace ? (60 * st.widthScale - g.w * ws) / 2 : 0;
+    const roundMult = (!isScript && !isBlackletter && st.roundness && st.roundness !== 1 && 'OCGQocbdpqe0'.includes(baseCh)) ? st.roundness : 1;
+    const effGw = g.w * (roundMult > 1 ? 1 + (roundMult - 1) * 0.72 : roundMult < 1 ? 1 + (roundMult - 1) * 0.5 : 1);
+    const ws = st.monospace ? st.widthScale * (58 / Math.max(42, effGw)) : st.widthScale;
+    const monoShiftX = st.monospace ? (60 * st.widthScale - effGw * ws) / 2 : 0;
 
-    // Expand skeleton strokes (and apply stencil loop splitting if st.stencil)
+    // Resolve aperture openness ('closed' for Neo-Grotesque Helvetica/Roboto, 'open' for Humanist Open Sans/Gill/Verdana)
+    let effAp = st.aperture || 'auto';
+    if (effAp === 'auto') {
+      if (st.archetype === 'grotesque') effAp = 'closed';
+      else if (st.archetype === 'humanist') effAp = 'open';
+      else effAp = 'semi';
+    }
+
+    const tweakArcItem = (it) => {
+      if (!Array.isArray(it) || it[0] !== 'arc') return it;
+      let [, cx, cy, rx, ry, a0, a1] = it;
+      if (roundMult !== 1 && rx >= 10) {
+        const nrx = rx * roundMult;
+        cx += (nrx - rx) * 0.65;
+        rx = nrx;
+      }
+      if (!isScript && !isBlackletter && (effAp === 'closed' || effAp === 'open')) {
+        if (baseCh === 'C' && Math.abs(a0 - 35) < 8 && Math.abs(a1 - 325) < 8) {
+          a0 = effAp === 'closed' ? 14 : 48;
+          a1 = effAp === 'closed' ? 346 : 312;
+        } else if (baseCh === 'c' && Math.abs(a0 - 38) < 8 && Math.abs(a1 - 322) < 8) {
+          a0 = effAp === 'closed' ? 16 : 50;
+          a1 = effAp === 'closed' ? 344 : 310;
+        } else if (baseCh === 'e' && Math.abs(a0 - 356) < 8 && Math.abs(a1 - 42) < 8) {
+          a1 = effAp === 'closed' ? 16 : 52;
+        } else if ((baseCh === 'S' || baseCh === 's') && Math.abs(a0 - 335) < 8) {
+          a0 = effAp === 'closed' ? 354 : 320;
+        } else if ((baseCh === 'S' || baseCh === 's') && Math.abs(a1 - 515) < 8) {
+          a1 = effAp === 'closed' ? 534 : 500;
+        }
+      }
+      return ['arc', cx, cy, rx, ry, a0, a1];
+    };
+
+    const wBase = Math.max(1.2, st.weight * (st.weightScale || 1));
+
+    // Expand skeleton strokes (preserving i/j tittles free of x-height squashing!)
     const strokes = [];
+    const tittles = [];
     g.s.forEach((rawS, si) => {
       if (ov && ov.hiddenStrokes && ov.hiddenStrokes[si]) return;
-      let items = rawS;
+      // Detect circular/diamond tittle dot on i, j, і, ј
+      if (!isBlackletter && rawS.length === 1 && Array.isArray(rawS[0]) && rawS[0][0] === 'arc' && rawS[0][3] <= 4.5 && rawS[0][2] < 32 && Math.abs(rawS[0][6] - rawS[0][5]) >= 355) {
+        const tCx = rawS[0][1] * ws + monoShiftX;
+        const tR = Math.max(2.2, wBase * 0.52);
+        const stemOuterTop = xTop - (st.cap === 'butt' || st.serif ? wBase * 0.48 : wBase * 0.5);
+        const tCy = isScript ? rawS[0][2] : Math.max(3.5 + tR, stemOuterTop - Math.max(7.2, wBase * 0.95) - tR);
+        tittles.push({ cx: tCx, cy: tCy, r: tR });
+        return;
+      }
+      let items = rawS.map(tweakArcItem);
       if (st.stencil && items.length === 1 && Array.isArray(items[0]) && items[0][0] === 'arc' && Math.abs(items[0][6] - items[0][5]) >= 355) {
         const [, cx, cy, rx, ry] = items[0];
         const s1 = expand([['arc', cx, cy, rx, ry, 102, 258]]);
@@ -1133,7 +1206,6 @@
       });
     });
 
-    const wBase = Math.max(1.2, st.weight * (st.weightScale || 1));
     // Stencil junction pullback on secondary strokes
     if (st.stencil && strokes.length > 1) {
       const gap = Math.max(3.2, wBase * 0.45);
@@ -1163,10 +1235,10 @@
     const stemW = st.reverseContrast ? wBase * (1 - cVal) : wBase;
 
     // Detect anatomical serif & ball terminal anchors
-    const rawAnchors = isScript ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, BASELINE, 95, isLower);
+    const rawAnchors = (isScript || isHandwritten) ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, BASELINE, yDesc, isLower);
 
     // Outer baseline & cap-height alignment: align steep open stem ends flush with horizontal stroke outer bounds
-    const alignExt = !isScript && (st.cap === 'butt' || st.serif) ? horizW * 0.48 : 0;
+    const alignExt = !(isScript || isHandwritten) && (st.cap === 'butt' || st.serif || st.stemFlare > 0.05) ? horizW * 0.48 : 0;
     if (alignExt > 0.05) {
       for (const a of rawAnchors) {
         if (a.guideDir && a.si !== undefined && strokes[a.si]) {
@@ -1179,7 +1251,7 @@
       }
     }
 
-    // Stroke the main skeleton with calligraphic rotated pen contrast
+    // Stroke the main skeleton with calligraphic rotated pen contrast + Roman diagonal ductus!
     const k = 1 / (1 - cVal);
     const theta = ((st.stressAngle || 0) + (st.reverseContrast ? 90 : 0)) * RAD;
     const cosT = Math.cos(theta), sinT = Math.sin(theta);
@@ -1202,13 +1274,67 @@
     };
 
     const polys = [];
-    const effCap = isScript ? 'round' : st.stencil ? 'butt' : st.cap;
-    const effJoin = isScript ? 'round' : st.join;
+    const effCap = (isScript || isHandwritten) ? 'round' : st.stencil ? 'butt' : st.cap;
+    const effJoin = (isScript || isHandwritten) ? 'round' : st.join;
+    const useRomanDuctus = cVal >= 0.22 && !st.reverseContrast && !isScript && !isHandwritten && !isBlackletter && baseCh && 'AMNVWXYKvwxyk'.includes(baseCh);
+    const thinDiagW = Math.max(1.5, wBase * (1 - cVal * 0.80));
+
     for (const s of strokes) {
-      polys.push(...strokeWithContrast(s.pts, s.closed, wBase, effCap, effJoin));
+      if (useRomanDuctus && !s.closed && s.pts.length >= 2 && s.pts.length <= 6) {
+        // True Latin broad-nib ductus: down-right (\) and right-stem downstrokes are full stemW; upstrokes (/, M-left, N-stems) are thin!
+        for (let segIdx = 0; segIdx < s.pts.length - 1; segIdx++) {
+          const p0 = s.pts[segIdx], p1 = s.pts[segIdx + 1];
+          const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+          let segW = wBase;
+          if (Math.abs(dy) < 1.5) {
+            segW = horizW;
+          } else if (Math.abs(dx) < 2.0) {
+            // Vertical stem: on M (left stem dy<0) and N (both stems dy<0), upstroke is thin; on K/k/Y stem (dy>0), downstroke is thick!
+            segW = dy < 0 ? thinDiagW : wBase;
+          } else {
+            // Diagonal: down-right (dx > 0 && dy > 0) is thick; up-right (dy < 0) or down-left (dx < 0) is thin!
+            segW = (dx > 0 && dy > 0) ? wBase : thinDiagW;
+          }
+          polys.push(...strokePolys([p0, p1], false, segW, effCap, effJoin));
+          // Clean vertex bridge at thin-thick apexes (A, M, N, V, W)
+          if (segIdx > 0) {
+            const apexR = Math.min(wBase, thinDiagW) * 0.48;
+            if (effJoin === 'round') polys.push(orient(circle(p0[0], p0[1], apexR, 14), true));
+            else polys.push(orient([[p0[0] - apexR, p0[1] - apexR * 0.6], [p0[0] + apexR, p0[1] - apexR * 0.6], [p0[0] + apexR, p0[1] + apexR * 0.6], [p0[0] - apexR, p0[1] + apexR * 0.6]], true));
+          }
+        }
+        // Record local endpoint stem thickness on matching anchors so thin legs get delicate serifs!
+        for (const a of rawAnchors) {
+          if (a.si === s.si) {
+            const isStart = a.endIdx === 0;
+            const p0 = isStart ? s.pts[0] : s.pts[s.pts.length - 2];
+            const p1 = isStart ? s.pts[1] : s.pts[s.pts.length - 1];
+            const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+            const isThick = Math.abs(dx) < 2 ? dy > 0 : (dx > 0 && dy > 0);
+            a.localW = isThick ? wBase : thinDiagW;
+          }
+        }
+      } else {
+        polys.push(...strokeWithContrast(s.pts, s.closed, wBase, effCap, effJoin));
+      }
     }
 
-    // Add active serifs, beaks, and ball terminals (respecting per-element overrides!)
+    // Render crisp, un-squashed i / j tittle dots (round, square, or diamond!)
+    const effTittle = isBlackletter ? 'diamond' : (st.tittleStyle || 'round');
+    for (const td of tittles) {
+      const r = td.r;
+      if (effTittle === 'square') {
+        polys.push(orient([[td.cx - r, td.cy - r], [td.cx + r, td.cy - r], [td.cx + r, td.cy + r], [td.cx - r, td.cy + r]], true));
+      } else if (effTittle === 'diamond') {
+        const dr = r * 1.25;
+        polys.push(orient([[td.cx, td.cy - dr], [td.cx + dr * 0.9, td.cy], [td.cx, td.cy + dr], [td.cx - dr * 0.9, td.cy]], true));
+      } else {
+        polys.push(orient(circle(td.cx, td.cy, r, 18), true));
+      }
+    }
+
+    // Add active serifs, beaks, ball terminals, or Optima/Cinzel stem flares!
+    const serifMonoScale = st.monospace ? Math.min(0.88, ws * 0.85) : 1;
     const uiAnchors = [];
     for (const a of rawAnchors) {
       const defaultOn = a.kind === 'ball'
@@ -1217,7 +1343,16 @@
       const ovVal = ov && ov.serifs && typeof ov.serifs[a.id] === 'boolean' ? ov.serifs[a.id] : undefined;
       const active = ovVal !== undefined ? ovVal : defaultOn;
       if (active) {
-        polys.push(...buildSerifPolys(a, st, stemW, horizW));
+        polys.push(...buildSerifPolys(a, st, stemW, horizW, serifMonoScale));
+      } else if (!st.serif && !st.stencil && st.stemFlare > 0.05 && (a.kind.startsWith('cap') || a.kind.startsWith('foot'))) {
+        // Subtle Optima / Albertus concave terminal flare!
+        const flareSt = Object.assign({}, st, {
+          serifStyle: 'bracketed',
+          serifLen: 1.5 + st.stemFlare * 3.2,
+          serifThick: 0.25,
+          bracketSize: 1.35,
+        });
+        polys.push(...buildSerifPolys(a, flareSt, stemW, horizW, serifMonoScale));
       }
       uiAnchors.push({ id: a.id, kind: a.kind, label: a.label, x: a.x, y: a.y, active, defaultOn, overridden: ovVal !== undefined });
     }
@@ -1226,7 +1361,7 @@
     if (accentSpec) {
       const accentName = accentSpec[1];
       const topGuide = (isLower && baseCh !== 'b' && baseCh !== 'd' && baseCh !== 'h' && baseCh !== 'k' && baseCh !== 'l' && baseCh !== 't') ? xTop : yTopCap;
-      const dCx = st.monospace ? 30 * st.widthScale : (g.w * ws) / 2;
+      const dCx = st.monospace ? 30 * st.widthScale : (effGw * ws) / 2;
       const dStrokes = diacriticStrokes(accentName, dCx, topGuide - alignExt, BASELINE + alignExt);
       const dw = Math.max(2, wBase * 0.72);
       for (const ds of dStrokes) {
@@ -1235,23 +1370,41 @@
       }
     }
 
+    // Organic baseline rhythm for 'handwritten' (Caveat) & 'casual' bouncy scripts (Dancing Script)
+    let bounceY = 0;
+    if (isHandwritten && baseCh) {
+      const hc = baseCh.charCodeAt(0);
+      bounceY = (((hc * 17) % 5) - 2) * 0.75;
+    } else if (st.scriptMode === 'casual' && st.xHeightScale > 1.16 && baseCh) {
+      const hc = baseCh.charCodeAt(0);
+      bounceY = (((hc * 13) % 5) - 2) * 0.85;
+    }
+
+    // Prevent adjacent serif collisions by accounting for any serif overhang in proportional advance!
+    let minPolyX = 1e9, maxPolyX = -1e9;
+    if (!isScript && !st.monospace && (st.serif || st.stemFlare > 0.05)) {
+      for (const p of polys) for (const [px] of p) { if (px < minPolyX) minPolyX = px; if (px > maxPolyX) maxPolyX = px; }
+    }
+    const leftPad = minPolyX < 2.5 ? (2.5 - minPolyX) : 0;
+    const rightOver = maxPolyX > effGw * ws - 2.5 ? (maxPolyX - (effGw * ws - 2.5)) : 0;
+
     // Advance width & italic / slant transform
     const extra = isScript || st.monospace ? 0 : Math.max(0, wBase - 8);
-    let out = move(polys, extra / 2, 0);
+    let out = move(polys, extra / 2 + leftPad, bounceY);
     const totalSlant = (st.slant || 0) + (st.italic ? (st.italicAngle || 12) : 0);
     if (totalSlant) {
       const tanS = Math.tan(totalSlant * RAD);
       out = xf(out, (x, y) => [x + (BASELINE - y) * tanS, y]);
       for (const ua of uiAnchors) {
-        ua.x = ua.x + extra / 2 + (BASELINE - ua.y) * tanS;
+        ua.x = ua.x + extra / 2 + leftPad + (BASELINE - ua.y) * tanS;
       }
-    } else if (extra) {
-      for (const ua of uiAnchors) ua.x += extra / 2;
+    } else if (extra || leftPad) {
+      for (const ua of uiAnchors) ua.x += extra / 2 + leftPad;
     }
 
     const adv = st.monospace
       ? 60 * st.widthScale + st.spacing
-      : g.w * ws + extra + (isScript ? st.spacing * 0.35 : st.spacing);
+      : effGw * ws + extra + leftPad + rightOver + (isScript ? st.spacing * 0.35 : st.spacing);
 
     return { polys: out, adv: Math.max(12, adv), anchors: uiAnchors, strokeCount: g.s.length };
   }
@@ -1259,7 +1412,7 @@
   // Lay out a string. Returns polys in a coordinate space where y=0..100 is line one.
   function textPolys(str, style, glyphs, opts) {
     const st = withDefaults(style);
-    const lineH = (opts && opts.lineHeight) || 116;
+    const lineH = (opts && opts.lineHeight) || Math.round(100 * (st.lineHeight || 1.16));
     const lines = String(str).split('\n');
     const polys = [];
     let maxW = 0;
@@ -1532,7 +1685,7 @@
       st.fillMode === 'solid' && pStyle === 'unified' && dashMode === 'solid' &&
       Math.abs((st.weight || 10) - 9.5) <= 2.2 && Math.abs((st.bodyWeight || 1) - 1) < 0.02 &&
       sharpAmt < 0.02 && k === 1 && (!st.widthScale || st.widthScale === 1) &&
-      !st.slant && !st.flipH && !st.rotate &&
+      !st.slant && !st.flipH && !st.flipV && !st.rotate &&
       Math.abs(effBodyScale - 1) < 0.01 && Math.abs(effDetailScale - 1) < 0.01 && !ov;
 
     const strokeHelper = (ptsIn, closed, w) => {
@@ -1677,17 +1830,20 @@
       }
     }
 
-    // Fallback for single-part icons in Duotone / Two-Color mode: synthesize an inset inner tone so Duotone STILL looks distinct!
+    // Fallback for single-part icons in Duotone / Two-Color mode: frame a bold primary rim around a glowing secondary core!
     if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priPolys.length > 0) {
       canUseExactSvg = false;
       const holes = items.filter((it) => it.kind === 'contour' && it.area < 0);
       if (holes.length > 0) {
         for (const h of holes) secPolys.push(orient(h.pts.slice(), true));
       } else {
-        const big = priPolys.filter((p) => area(p) > 200);
+        const big = priPolys.filter((p) => area(p) > 220);
         for (const bp of big) {
-          const core = offsetPoly(bp, 5.5);
-          if (area(core) > 45) secPolys.push(orient(core, true));
+          const core = offsetPoly(bp, 7.2);
+          if (area(core) > 65) {
+            secPolys.push(orient(bp.map((pt) => pt.slice()), true));
+            priPolys.push(orient(core, false));
+          }
         }
       }
     }
@@ -1700,6 +1856,7 @@
         out = xf(out, (x, y) => [x + (50 - y) * t, y]);
       }
       if (st.flipH) out = xf(out, (x, y) => [100 - x, y]);
+      if (st.flipV) out = xf(out, (x, y) => [x, 100 - y]);
       if (st.rotate) {
         const c = Math.cos(st.rotate * RAD), s = Math.sin(st.rotate * RAD);
         out = xf(out, (x, y) => [50 + (x - 50) * c - (y - 50) * s, 50 + (x - 50) * s + (y - 50) * c]);
@@ -1786,13 +1943,21 @@
     let body = '';
     let defs = '';
     let clipAttr = '';
-    const fgColor = (content.isBrand && st.useBrandColor && content.hex && st.badge === 'none') ? content.hex : st.color;
+    const bStyle = st.badgeStyle || 'solid';
+    const fgColor = (content.isBrand && st.useBrandColor && content.hex && (st.badge === 'none' || bStyle !== 'solid')) ? content.hex : st.color;
     const bgBadgeColor = (content.isBrand && st.useBrandColor && content.hex && st.badge !== 'none') ? content.hex : st.badgeColor;
 
     if (st.badge !== 'none') {
       const id = 'iris-clip-' + ++uid;
       defs = `<defs><clipPath id="${id}">${badgeShape(st.badge, cx, cy, side)}/></clipPath></defs>`;
-      body += `${badgeShape(st.badge, cx, cy, side)} fill="${bgBadgeColor}"/>`;
+      if (bStyle === 'outline') {
+        const bw = r2(Math.max(2.5, side * 0.045));
+        body += `${badgeShape(st.badge, cx, cy, side - bw)} fill="none" stroke="${bgBadgeColor}" stroke-width="${bw}"/>`;
+      } else if (bStyle === 'soft') {
+        body += `${badgeShape(st.badge, cx, cy, side)} fill="${bgBadgeColor}" fill-opacity="0.16"/>`;
+      } else {
+        body += `${badgeShape(st.badge, cx, cy, side)} fill="${bgBadgeColor}"/>`;
+      }
       clipAttr = ` clip-path="url(#${id})"`;
     }
     let inner = '';

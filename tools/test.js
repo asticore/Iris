@@ -83,7 +83,44 @@ const dashedArrow = C.iconPolys(arrowUp, { fillMode: 'outline', weight: 4.5, str
 const solidArrow = C.iconPolys(arrowUp, { fillMode: 'outline', weight: 4.5, strokeDash: 'solid' }, 'arrow-up');
 assert(dashedArrow.polys.length > solidArrow.polys.length, 'dashed stroke splits polylines into multiple dash segments');
 
-// 6. Full icon font build smoke test
+// 6. Typeface & Icon 1:1 Preset Parity + New Foundry Variables tests
+// 6a. Roman broad-nib thin/thick diagonal ductus on Bodoni / Playfair (stressAngle = 0)
+const bodoniA = C.glyphPolys(window.IRIS_GLYPHS.A, { archetype: 'serif', serif: true, serifStyle: 'hairline', cap: 'butt', contrast: 0.84, stressAngle: 0 }, 'A');
+assert(bodoniA.polys.length >= 4, 'Bodoni A renders multi-segment ductus + serifs');
+// First segment of A is thin left upstroke, second is thick right downstroke
+assert(C.area(bodoniA.polys[1]) > C.area(bodoniA.polys[0]) * 2.2, 'Bodoni A right downstroke is >2.2x thicker than left upstroke');
+
+// 6b. Futura circular O (roundness: 1.15)
+const futuraO = C.glyphPolys(window.IRIS_GLYPHS.O, { archetype: 'geometric', roundness: 1.15, weight: 8 }, 'O');
+const oPts = futuraO.polys.flat();
+const oW = Math.max(...oPts.map((p) => p[0])) - Math.min(...oPts.map((p) => p[0]));
+const oH = Math.max(...oPts.map((p) => p[1])) - Math.min(...oPts.map((p) => p[1]));
+assert(Math.abs(oW - oH) < 2.5, 'Futura O with roundness 1.15 is a true geometric circle');
+
+// 6c. Bebas Neue allCaps + Unifraktur full Blackletter + Caveat handwritten
+const bebasLower = C.glyphPolys(window.IRIS_GLYPHS.h, { allCaps: true, widthScale: 0.72, weight: 10 }, 'h');
+const minYH = Math.min(...bebasLower.polys.flat().map((p) => p[1]));
+assert(minYH <= 16, 'allCaps promotes lowercase to full cap height');
+
+assert(window.IRIS_BLACKLETTER_GLYPHS.H && window.IRIS_BLACKLETTER_GLYPHS.m && window.IRIS_BLACKLETTER_GLYPHS.k, 'full Blackletter alphabet present');
+const caveB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'handwritten' }, 'b');
+const paciB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'casual' }, 'b');
+assert.notStrictEqual(caveB.adv, paciB.adv, 'handwritten mode is distinct from looped casual script');
+
+// 6d. High x-height tittle clearance on lowercase i
+const tallI = C.glyphPolys(window.IRIS_GLYPHS.i, { xHeightScale: 1.35, tittleStyle: 'square', cap: 'butt', weight: 8 }, 'i');
+assert.strictEqual(tallI.polys.length, 2, 'lowercase i has stem + square tittle');
+const stemMinY = Math.min(...tallI.polys[0].map((p) => p[1]));
+const dotMaxY = Math.max(...tallI.polys[1].map((p) => p[1]));
+assert(stemMinY - dotMaxY >= 5.5, 'square tittle maintains clear gap above high x-height stem');
+
+// 6e. 1-part Heart Duotone rim + Soft/Outline Badges + FlipV
+const heartDuo = C.iconPolys(window.IRIS_ICONS.heart, { fillMode: 'solid', weight: 10, partStyle: 'two-color' }, 'heart');
+assert(heartDuo.secPolys.length > 0 && heartDuo.polys.some((p) => C.area(p) < 0), '1-part heart duotone creates secondary core + primary rim cutout');
+const softBadgeSvg = C.composeSvg(heartDuo, { badge: 'rounded', badgeStyle: 'soft', badgeColor: '#4f46e5', color: '#4f46e5' });
+assert(softBadgeSvg.includes('fill-opacity="0.16"'), 'soft badge renders translucent tinted pill');
+
+// 7. Full icon font build smoke test
 const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));
 const ib = opentype.parse(font.toArrayBuffer());
 assert.strictEqual(map.length, Object.keys(window.IRIS_ICONS).length);
