@@ -141,7 +141,19 @@ assert(bladeS.polys.length > 2, 'Blade Runner horizon-cut slices glyph across ho
 
 const stTitle = C.textPolys('STRANGER', { topBar: 'overline', weight: 9 }, window.IRIS_GLYPHS);
 const minStY = Math.min(...stTitle.polys.flat().map((p) => p[1]));
-assert(minStY <= 6.5, 'Stranger Things overline adds banner bar at y=6');
+assert(minStY <= 6.5, 'Stranger Things overline adds banner bar at y=4');
+
+// 6g. 1:1 Preset parity checks: Galactic/NASA 'D' clockwise bowl, multi-line overline, Split Solid-Head cutouts
+const swD = C.glyphPolys(window.IRIS_GLYPHS.D, { sciFiMode: 'galactic', cap: 'butt', weight: 10 }, 'D');
+const swDX = swD.polys.flat().map((p) => p[0]);
+assert(Math.max(...swDX) - Math.min(...swDX) >= 35, 'Galactic D bowl spans full right side');
+
+const nasaD = C.glyphPolys(window.IRIS_GLYPHS.D, { sciFiMode: 'nasa-worm', cap: 'round', weight: 10 }, 'D');
+const nasaDX = nasaD.polys.flat().map((p) => p[0]);
+assert(Math.max(...nasaDX) - Math.min(...nasaDX) >= 35, 'NASA Worm D bowl spans full right side');
+
+const splitArrow = C.iconPolys(window.IRIS_ICONS['circle-arrow-right'], { fillMode: 'outline', weight: 7.5, partStyle: 'solid-head' }, 'circle-arrow-right');
+assert(splitArrow.polys.some((p) => C.area(p) < 0), 'Split solid-head preserves interior cutout arrow inside solid head');
 
 // 7. Full icon font build smoke test
 const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));

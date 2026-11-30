@@ -181,22 +181,22 @@
       label: 'Pop Culture, Sci-Fi & Cinema',
       presets: {
         'Star Wars — Logo Hollow': {
-          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 9.5,
-          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.36, crossbarShift: 5,
-          widthScale: 1.15, xHeightScale: 1.25, spacing: 1, weightScale: 1.32,
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 8.5,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.34, crossbarShift: 2,
+          widthScale: 1.15, xHeightScale: 1.25, spacing: 2, weightScale: 1.24,
         },
         'Star Wars — Logo Solid (Star Jedi)': {
-          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'solid', allCaps: true, spurBar: 9.5,
-          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.36, crossbarShift: 5,
-          widthScale: 1.15, xHeightScale: 1.25, spacing: 1, weightScale: 1.28,
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'solid', allCaps: true, spurBar: 8.5,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.34, crossbarShift: 2,
+          widthScale: 1.15, xHeightScale: 1.25, spacing: 2, weightScale: 1.24,
         },
         'Star Wars — Crawl Perspective': {
           archetype: 'grotesque', allCaps: true, taper: -0.24, serif: false, contrast: 0.1, cap: 'butt', join: 'miter',
           aperture: 'closed', widthScale: 0.92, xHeightScale: 1.28, spacing: 1, weightScale: 1.18,
         },
         'Alien / Star Trek (Eurostile)': {
-          archetype: 'geometric', allCaps: true, cornerChamfer: 0.45, serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
-          aperture: 'closed', rStyle: 'straight', gCapStyle: 'spurred', widthScale: 1.28, roundness: 1.12, spacing: 4, weightScale: 1.02,
+          archetype: 'geometric', allCaps: true, cornerChamfer: 0.54, serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
+          aperture: 'closed', rStyle: 'straight', gCapStyle: 'spurred', widthScale: 1.36, roundness: 1.16, spacing: 7, weightScale: 1.14,
         },
         'NASA Worm / Dune (Space Age)': {
           archetype: 'geometric', sciFiMode: 'nasa-worm', allCaps: true, serif: false, contrast: 0, cap: 'round', join: 'round',
@@ -208,7 +208,7 @@
         },
         'Tron / Legacy (Neon Inline)': {
           archetype: 'geometric', glyphEffect: 'inline', allCaps: true, cornerChamfer: 0.38, roundness: 1.14,
-          serif: false, cap: 'round', join: 'round', gCapStyle: 'geometric', widthScale: 1.12, spacing: 3, weightScale: 1.32,
+          serif: false, cap: 'round', join: 'round', gCapStyle: 'geometric', widthScale: 1.14, spacing: 3, weightScale: 1.40,
         },
         'Cyberpunk / Mecha (Chamfer)': {
           archetype: 'geometric', sciFiMode: 'cyber-chamfer', cornerChamfer: 0.85, allCaps: true,
@@ -216,12 +216,12 @@
         },
         'Stranger Things (Benguiat)': {
           archetype: 'serif', glyphEffect: 'outline', topBar: 'overline', serif: true, serifStyle: 'wedge',
-          contrast: 0.58, stressAngle: -10, crossbarShift: -3, cap: 'butt', join: 'miter', serifLen: 10, serifThick: 0.62,
-          widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.22,
+          contrast: 0.54, stressAngle: -10, crossbarShift: -4, cap: 'butt', join: 'miter', serifLen: 9.5, serifThick: 0.62,
+          widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.26,
         },
         'Jurassic / Tribal Inline': {
-          archetype: 'grotesque', glyphEffect: 'inline', allCaps: true, taper: 0.15, contrast: 0.32,
-          serif: false, cap: 'butt', join: 'bevel', widthScale: 0.86, spacing: 2, weightScale: 1.35,
+          archetype: 'grotesque', glyphEffect: 'inline', allCaps: true, taper: 0.14, contrast: 0.24,
+          serif: false, cap: 'butt', join: 'bevel', widthScale: 0.88, spacing: 2, weightScale: 1.42,
         },
         'Wizard / Lightning Fantasy': {
           archetype: 'serif', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.68, stressAngle: -18,
@@ -258,8 +258,9 @@
           widthScale: 0.84, roundness: 0.92, xHeightScale: 1.36, ascenderScale: 1.12, spacing: 0, weightScale: 1.34,
         },
         '70s Groovy / Disco Bell-Bottom': {
-          archetype: 'serif', serif: false, reverseContrast: true, contrast: 0.56, taper: -0.20,
-          cap: 'round', join: 'round', roundness: 1.16, aperture: 'semi', widthScale: 1.06, xHeightScale: 1.24, spacing: 1, weightScale: 1.16,
+          archetype: 'serif', serif: true, serifStyle: 'rounded-slab', reverseContrast: true, contrast: 0.44, taper: -0.18,
+          serifLen: 6.0, serifThick: 0.9, terminalBalls: 'ball', cap: 'round', join: 'round', roundness: 1.16, aperture: 'semi',
+          widthScale: 1.06, xHeightScale: 1.24, spacing: 1, weightScale: 1.36,
         },
       },
     },
@@ -465,17 +466,21 @@
     {
       label: 'Display, Poster & Unique',
       presets: {
-        'Bebas Neue / Impact': {
-          archetype: 'grotesque', allCaps: true, serif: false, contrast: 0.10, cap: 'butt', join: 'bevel',
-          aperture: 'closed', widthScale: 0.72, xHeightScale: 1.40, lineHeight: 0.98, spacing: 0, weightScale: 1.24,
+        'Bebas Neue (Tall Condensed)': {
+          archetype: 'grotesque', allCaps: true, serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
+          aperture: 'closed', widthScale: 0.68, xHeightScale: 1.36, lineHeight: 0.98, spacing: 1, weightScale: 0.98,
         },
-        'Oswald / Anton (Condensed)': {
+        'Impact / Anton (Heavy Compressed)': {
+          archetype: 'grotesque', allCaps: true, serif: false, contrast: 0.10, cap: 'butt', join: 'bevel',
+          aperture: 'closed', widthScale: 0.74, xHeightScale: 1.42, lineHeight: 0.98, spacing: 0, weightScale: 1.34,
+        },
+        'Oswald (Web Condensed)': {
           archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
-          aperture: 'closed', tittleStyle: 'square', widthScale: 0.76, xHeightScale: 1.34, spacing: 0, weightScale: 1.15,
+          aperture: 'closed', tittleStyle: 'square', widthScale: 0.76, xHeightScale: 1.34, spacing: 0, weightScale: 1.14,
         },
         'Unifraktur (Blackletter)': {
-          archetype: 'blackletter', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.72, stressAngle: 38,
-          cap: 'butt', join: 'miter', widthScale: 0.92, xHeightScale: 1.22, spacing: 1, weightScale: 1.05,
+          archetype: 'blackletter', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.64, stressAngle: 32,
+          cap: 'butt', join: 'miter', widthScale: 0.94, xHeightScale: 1.22, spacing: 1, weightScale: 1.12,
         },
         'Stardos (Military Stencil)': {
           archetype: 'grotesque', stencil: true, serif: false, contrast: 0.25, cap: 'butt', join: 'bevel',
@@ -486,8 +491,8 @@
           roundness: 1.14, aStyle: 'single', mStyle: 'splayed', gCapStyle: 'geometric', widthScale: 1.10, xHeightScale: 1.1, spacing: 4, weightScale: 1.05,
         },
         'Playbill (Western Slab)': {
-          archetype: 'serif', serif: true, serifStyle: 'slab', reverseContrast: true, contrast: 0.62,
-          cap: 'butt', join: 'bevel', serifLen: 9.5, serifThick: 1.15, widthScale: 0.88, xHeightScale: 1.24, spacing: 2, weightScale: 1.08,
+          archetype: 'serif', serif: true, serifStyle: 'slab', reverseContrast: true, contrast: 0.74,
+          cap: 'butt', join: 'miter', aperture: 'closed', serifLen: 8.5, serifThick: 1.35, widthScale: 0.68, xHeightScale: 1.28, spacing: 1, weightScale: 1.28,
         },
       },
     },
@@ -517,6 +522,8 @@
     'Gill / Humanist Sans': 'Gill Sans / Optima',
     'Nunito / Varela Rounded': 'Nunito / Quicksand (Rounded)',
     'JetBrains / Code Mono': 'JetBrains / Fira Code',
+    'Bebas Neue / Impact': 'Bebas Neue (Tall Condensed)',
+    'Oswald / Anton (Condensed)': 'Oswald (Web Condensed)',
   };
 
   const PRESET_REF_FONTS = {
@@ -556,8 +563,9 @@
     'Dancing Script': '"Dancing Script", "Brush Script MT", cursive',
     'Caveat (Handwritten)': '"Bradley Hand", "Chalkboard SE", cursive',
     'Architects Daughter (Drafting)': '"Chalkboard SE", "Comic Sans MS", sans-serif',
-    'Bebas Neue / Impact': 'Impact, "Bebas Neue", "Arial Narrow", sans-serif',
-    'Oswald / Anton (Condensed)': '"Arial Narrow", Impact, sans-serif',
+    'Bebas Neue (Tall Condensed)': '"Bebas Neue", "Arial Narrow", Impact, sans-serif',
+    'Impact / Anton (Heavy Compressed)': 'Impact, "Anton", "Arial Narrow", sans-serif',
+    'Oswald (Web Condensed)': 'Oswald, "Arial Narrow", Impact, sans-serif',
   };
 
   const SCRIPTS_META = [

@@ -215,13 +215,13 @@
     }
 
     const mask = new Uint8Array(w * h);
-    const thresh = Math.max(6, Math.round((wallUnits / step) * 3));
+    const thresh = Math.max(5, Math.round((wallUnits / step) * 3));
     if (effect === 'outline') {
       for (let i = 0; i < w * h; i++) if (dist[i] > 0 && dist[i] <= thresh) mask[i] = 1;
     } else {
-      // 'inline': keep outer wall up to wallUnits, hollow out deep medial spine!
-      const spineMin = Math.max(9, Math.round((wallUnits * 1.15 / step) * 3));
-      const spineMax = spineMin + Math.max(6, Math.round((wallUnits * 0.85 / step) * 3));
+      // 'inline': crisp dual-rail neon walls (~2.1u wall + ~1.75u hollow center channel)
+      const spineMin = Math.max(8, Math.round((wallUnits * 0.72 / step) * 3));
+      const spineMax = spineMin + Math.max(6, Math.round((wallUnits * 0.62 / step) * 3));
       for (let i = 0; i < w * h; i++) {
         if (dist[i] > 0 && (dist[i] <= spineMin || dist[i] > spineMax)) mask[i] = 1;
       }
@@ -352,7 +352,7 @@
       const segIndices = [];
       for (let i = 0; i < n; i++) if (isStraightSeg[i]) segIndices.push(i);
       if (segIndices.length >= 2) {
-        const maxArcLen = 4.5 + amount * 11;
+        const maxArcLen = 4.5 + amount * (amount >= 0.45 ? 14 : 11);
         const skip = new Set();
         const replacements = new Map();
         for (let si = 0; si < segIndices.length; si++) {
@@ -1120,33 +1120,72 @@
 
   // Sci-Fi / Pop-Culture specialized base skeletons (Star Wars Galactic, NASA 1975 Worm, 14-Segment LCD)
   const GALACTIC_GLYPHS = {
-    A: { w: 72, s: [[[10, 75], [31, 15], [41, 15], [62, 75]], [[18, 56], [54, 56]]] },
-    C: { w: 68, s: [[[56, 15], [28, 15], ['arc', 28, 45, 16, 30, 270, 90], [56, 75]]] },
-    E: { w: 62, s: [[[52, 15], [14, 15], [14, 75], [54, 75]], [[14, 45], [44, 45]]] },
-    F: { w: 58, s: [[[52, 15], [14, 15], [14, 75]], [[14, 45], [44, 45]]] },
-    G: { w: 70, s: [[[56, 15], [28, 15], ['arc', 28, 45, 16, 30, 270, 90], [56, 75], [56, 46], [36, 46]]] },
+    A: { w: 70, s: [[[9, 75], [29, 15], [41, 15], [61, 75]], [[18, 53], [52, 53]]] },
+    C: { w: 66, s: [[[56, 15], [27, 15], ['arc', 27, 45, 16, 30, 270, 90], [56, 75]]] },
+    D: { w: 68, s: [[[15, 75], [15, 15], [34, 15], ['arc', 34, 45, 20, 30, 270, 450], [15, 75]]] },
+    E: { w: 62, s: [[[53, 15], [15, 15], [15, 75], [54, 75]], [[15, 45], [44, 45]]] },
+    F: { w: 58, s: [[[52, 15], [15, 15], [15, 75]], [[15, 45], [44, 45]]] },
+    G: { w: 68, s: [[[56, 15], [27, 15], ['arc', 27, 45, 16, 30, 270, 90], [55, 75], [55, 46], [36, 46]]] },
+    I: { w: 32, s: [[[16, 15], [16, 75]]] },
     J: { w: 54, s: [[[40, 15], [40, 58], ['arc', 26, 58, 14, 17, 0, 180], [12, 54]]] },
-    K: { w: 68, s: [[[14, 15], [14, 75]], [[52, 15], [20, 45], [54, 75]]] },
-    M: { w: 84, s: [[[12, 75], [16, 15], [42, 56], [68, 15], [72, 75]]] },
-    N: { w: 70, s: [[[14, 75], [14, 15], [56, 75], [56, 15]]] },
-    R: { w: 68, s: [[[14, 75], [14, 15], [36, 15], ['arc', 36, 31, 15, 16, 270, 450], [14, 47]], [[33, 47], [55, 75]]] },
-    S: { w: 64, s: [[[56, 15], [25, 15], ['arc', 25, 29.5, 13, 14.5, 270, 90], [39, 44], ['arc', 39, 59.5, 14, 15.5, 270, 450], [8, 75]]] },
+    K: { w: 68, s: [[[14, 15], [14, 75]], [[53, 15], [20, 45], [55, 75]]] },
+    L: { w: 56, s: [[[15, 15], [15, 75], [50, 75]]] },
+    M: { w: 82, s: [[[12, 75], [17, 15], [41, 55], [65, 15], [70, 75]]] },
+    N: { w: 68, s: [[[14, 75], [14, 15], [54, 75], [54, 15]]] },
+    O: { w: 68, s: [[['arc', 34, 45, 22, 30, 0, 360]]] },
+    P: { w: 62, s: [[[15, 75], [15, 15], [35, 15], ['arc', 35, 31, 15, 16, 270, 450], [15, 47]]] },
+    R: { w: 68, s: [[[15, 75], [15, 15], [37, 15], ['arc', 37, 30.5, 15, 15.5, 270, 450], [15, 46]], [[34, 46], [53, 75]]] },
+    S: { w: 64, s: [[[56, 15], [24, 15], ['arc', 24, 29.5, 12.5, 14.5, 270, 90], [40, 44], ['arc', 40, 59.5, 12.5, 15.5, 270, 450], [8, 75]]] },
     T: { w: 62, s: [[[6, 15], [56, 15]], [[31, 15], [31, 75]]] },
-    V: { w: 68, s: [[[10, 15], [31, 75], [37, 75], [58, 15]]] },
-    W: { w: 90, s: [[[8, 15], [23, 75], [28, 75], [45, 30], [62, 75], [67, 75], [82, 15]]] },
+    U: { w: 66, s: [[[15, 15], [15, 55], ['arc', 33, 55, 18, 20, 180, 0], [51, 15]]] },
+    V: { w: 68, s: [[[12, 15], [30, 75], [38, 75], [56, 15]]] },
+    W: { w: 88, s: [[[11, 15], [26, 75], [32, 75], [44, 29], [56, 75], [62, 75], [77, 15]]] },
     Z: { w: 62, s: [[[10, 15], [52, 15], [10, 75], [52, 75]]] },
   };
 
+  // Authentic 1975 Danne & Blackburn NASA Worm continuous rounded tubular glyphs
   const NASA_WORM_GLYPHS = {
     A: { w: 68, s: [[[12, 75], [18, 35], ['arc', 34, 35, 16, 20, 180, 360], [50, 35], [56, 75]]] },
-    E: { w: 60, s: [[[48, 16], [26, 16], ['arc', 26, 30, 13, 14, 270, 90], [44, 44], [26, 44], ['arc', 26, 59.5, 13, 15.5, 270, 90], [48, 75]]] },
+    B: { w: 64, s: [[[14, 75], [14, 16], [35, 16], ['arc', 35, 30, 14, 14, 270, 450], [14, 44], [37, 44], ['arc', 37, 59.5, 15, 15.5, 270, 450], [14, 75]]] },
+    C: { w: 62, s: [[[50, 22], ['arc', 32, 45, 20, 29, 325, 35]]] },
+    D: { w: 66, s: [[[15, 75], [15, 16], [32, 16], ['arc', 32, 45.5, 20, 29.5, 270, 450], [15, 75]]] },
+    E: { w: 58, s: [[[48, 16], [26, 16], ['arc', 26, 30, 13, 14, 270, 90], [44, 44], [26, 44], ['arc', 26, 59.5, 13, 15.5, 270, 90], [48, 75]]] },
+    F: { w: 56, s: [[[48, 16], [25, 16], ['arc', 25, 30, 12, 14, 270, 180], [13, 75]], [[13, 44], [43, 44]]] },
+    G: { w: 66, s: [[[50, 22], ['arc', 32, 45, 20, 29, 325, 25], [52, 47], [34, 47]]] },
+    H: { w: 66, s: [[[14, 16], [14, 75]], [[52, 16], [52, 75]], [[14, 45], [52, 45]]] },
+    I: { w: 30, s: [[[15, 16], [15, 75]]] },
+    K: { w: 62, s: [[[14, 16], [14, 75]], [[50, 16], [23, 45], [51, 75]]] },
+    L: { w: 54, s: [[[14, 16], [14, 59], ['arc', 27, 59, 13, 16, 180, 90], [46, 75]]] },
     M: { w: 82, s: [[[12, 75], [12, 31], ['arc', 26.5, 31, 14.5, 16, 180, 360], [41, 31], [41, 72]], [[41, 31], ['arc', 55.5, 31, 14.5, 16, 180, 360], [70, 31], [70, 75]]] },
     N: { w: 68, s: [[[14, 75], [14, 28], ['arc', 25, 28, 11, 13, 180, 335], [43, 62], ['arc', 54, 62, 11, 13, 155, 0], [65, 15]]] },
-    T: { w: 58, s: [[[8, 16], [50, 16]], [[29, 29], [29, 75]]] },
+    O: { w: 66, s: [[['arc', 33, 45.5, 20, 29.5, 0, 360]]] },
+    P: { w: 60, s: [[[15, 75], [15, 16], [33, 16], ['arc', 33, 31, 15, 15, 270, 450], [15, 46]]] },
+    R: { w: 64, s: [[[15, 75], [15, 16], [33, 16], ['arc', 33, 30.5, 14.5, 14.5, 270, 450], [15, 45]], [[32, 45], ['arc', 41, 56, 9, 11, 270, 360], [50, 75]]] },
+    S: { w: 60, s: [[[48, 16], [24, 16], ['arc', 24, 30, 12.5, 14, 270, 90], [36, 44], ['arc', 36, 59.5, 12.5, 15.5, 270, 450], [11, 75]]] },
+    T: { w: 58, s: [[[8, 16], [50, 16]], [[29, 16], [29, 75]]] },
+    U: { w: 64, s: [[[13, 16], [13, 57], ['arc', 32, 57, 19, 18, 180, 0], [51, 16]]] },
     V: { w: 66, s: [[[12, 15], [22, 58], ['arc', 33, 58, 11, 17, 180, 0], [44, 58], [54, 15]]] },
     W: { w: 88, s: [[[10, 15], [16, 58], ['arc', 27.5, 58, 11.5, 17, 180, 0], [39, 26], [50.5, 58], ['arc', 62, 58, 11.5, 17, 180, 0], [73.5, 58], [78, 15]]] },
     Y: { w: 64, s: [[[12, 15], [18, 36], ['arc', 32, 36, 14, 14, 180, 0], [46, 36], [52, 15]], [[32, 50], [32, 75]]] },
   };
+
+  // Hexagonal beveled LED segment polygon builder (DeLorean / 14-Segment Display!)
+  function lcdSegmentPoly(p0, p1, halfW) {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
+    const tip = Math.min(halfW * 0.95, len * 0.22);
+    const pts = [
+      [p0[0], p0[1]],
+      [p0[0] + ux * tip + nx * halfW, p0[1] + uy * tip + ny * halfW],
+      [p1[0] - ux * tip + nx * halfW, p1[1] - uy * tip + ny * halfW],
+      [p1[0], p1[1]],
+      [p1[0] - ux * tip - nx * halfW, p1[1] - uy * tip - ny * halfW],
+      [p0[0] + ux * tip - nx * halfW, p0[1] + uy * tip - ny * halfW],
+    ];
+    return orient(pts, true);
+  }
 
   // 14-segment digital LED bitmask map: [T, TL, TR, ML, MR, BL, BR, B, VT, VB, DTL, DTR, DBL, DBR]
   const LCD_SEG_COORDS = [
@@ -1591,10 +1630,17 @@
     const polys = [];
     const effCap = (isScript || isHandwritten) ? 'round' : st.stencil ? 'butt' : st.cap;
     const effJoin = (isScript || isHandwritten) ? 'round' : st.join;
-    const useRomanDuctus = cVal >= 0.22 && !st.reverseContrast && !isScript && !isHandwritten && !isBlackletter && baseCh && 'AMNVWXYKvwxyk'.includes(baseCh);
+    const isLcdChar = st.sciFiMode === 'lcd-7seg' && LCD_MAP[baseCh.toUpperCase()];
+    const useRomanDuctus = !isLcdChar && cVal >= 0.22 && !st.reverseContrast && !isScript && !isHandwritten && !isBlackletter && baseCh && 'AMNVWXYKvwxyk'.includes(baseCh);
     const thinDiagW = Math.max(1.5, wBase * (1 - cVal * 0.80));
 
-    for (const s of strokes) {
+    if (isLcdChar) {
+      const lcdHalf = Math.max(1.8, Math.min(3.4, wBase * 0.34));
+      for (const s of strokes) {
+        if (s.pts.length >= 2) polys.push(lcdSegmentPoly(s.pts[0], s.pts[s.pts.length - 1], lcdHalf));
+      }
+    } else {
+      for (const s of strokes) {
       if (useRomanDuctus && !s.closed && s.pts.length >= 2 && s.pts.length <= 6) {
         // True Latin broad-nib ductus: down-right (\) and right-stem downstrokes are full stemW; upstrokes (/, M-left, N-stems) are thin!
         for (let segIdx = 0; segIdx < s.pts.length - 1; segIdx++) {
@@ -1632,6 +1678,7 @@
       } else {
         polys.push(...strokeWithContrast(s.pts, s.closed, wBase, effCap, effJoin));
       }
+    }
     }
 
     // Render crisp, un-squashed i / j tittle dots (round, square, or diamond!)
@@ -1692,28 +1739,30 @@
       const topOuter = yTopCap - horizW * 0.5;
       const botOuter = BASELINE + horizW * 0.5;
       const gwScaled = effGw * ws + monoShiftX;
+      const wing = Math.min(5.5, effSpur * 0.45);
       const addBar = (x1, y1, x2, y2) => {
         if (x2 > x1 + 0.5 && y2 > y1 + 0.5) {
           polys.push(orient([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], true));
         }
       };
-      // S, C, G, E, F, T, Z: bold rightward cap bar; S, Z, E, L: bold leftward/rightward baseline bar
-      if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.62, topOuter, gwScaled - 4 + effSpur, topOuter + barH);
-      if (baseCh === 'T' || baseCh === 'Z') addBar(6 - effSpur * 0.85, topOuter, gwScaled * 0.38, topOuter + barH);
-      if (baseCh === 'S') addBar(6 - effSpur * 0.85, botOuter - barH, gwScaled * 0.42, botOuter);
-      // R, K, A, M, N: signature Star Jedi horizontal baseline kickers & cap bridges!
+      // S, C, G, E, F, Z: crisp Star Jedi cap & base horizontal rails (cleanly flush without diagonal collision!)
+      if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.58, topOuter, gwScaled - 3 + wing, topOuter + barH);
+      if (baseCh === 'T' || baseCh === 'Z') addBar(3 - wing * 0.75, topOuter, gwScaled * 0.42, topOuter + barH);
+      if (baseCh === 'S') addBar(3 - wing * 0.75, botOuter - barH, gwScaled * 0.46, botOuter);
+      if (baseCh === 'E' || baseCh === 'L') addBar(gwScaled * 0.55, botOuter - barH, gwScaled - 3 + wing, botOuter);
       if (baseCh === 'R' || baseCh === 'K') {
-        addBar(4 - effSpur * 0.7, topOuter, 18 * ws, topOuter + barH);
-        addBar(gwScaled * 0.68, botOuter - barH, gwScaled - 4 + effSpur, botOuter);
+        addBar(4 - wing * 0.55, topOuter, 21 * ws, topOuter + barH);
+        addBar(4 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
+        addBar(gwScaled * 0.62, botOuter - barH, gwScaled - 3 + wing, botOuter);
       } else if (baseCh === 'A') {
-        addBar(6 - effSpur * 0.75, botOuter - barH, 20 * ws, botOuter);
-        addBar(gwScaled - 20 * ws, botOuter - barH, gwScaled - 6 + effSpur * 0.75, botOuter);
+        addBar(5 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
+        addBar(gwScaled - 21 * ws, botOuter - barH, gwScaled - 5 + wing * 0.55, botOuter);
       } else if (baseCh === 'W' || baseCh === 'V') {
-        addBar(6 - effSpur * 0.75, topOuter, 20 * ws, topOuter + barH);
-        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 6 + effSpur * 0.75, topOuter + barH);
+        addBar(5 - wing * 0.45, topOuter, 20 * ws, topOuter + barH);
+        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 5 + wing * 0.45, topOuter + barH);
       } else if (baseCh === 'M' || baseCh === 'N' || baseCh === 'H') {
-        addBar(6 - effSpur * 0.7, botOuter - barH, 19 * ws, botOuter);
-        addBar(gwScaled - 19 * ws, topOuter, gwScaled - 6 + effSpur * 0.7, topOuter + barH);
+        addBar(5 - wing * 0.45, botOuter - barH, 20 * ws, botOuter);
+        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 5 + wing * 0.45, topOuter + barH);
       }
     }
 
@@ -1733,9 +1782,9 @@
     if (st.sciFiMode === 'pixel-8bit' || st.pixelMode) {
       finalGlyphPolys = pixelizePolys(finalGlyphPolys, 4.2);
     } else if (st.glyphEffect === 'outline') {
-      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'outline', Math.max(1.8, Math.min(3.2, wBase * 0.26)));
+      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'outline', Math.max(1.5, Math.min(2.2, wBase * 0.20)));
     } else if (st.glyphEffect === 'inline') {
-      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'inline', Math.max(2.0, wBase * 0.28));
+      finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'inline', Math.max(2.1, wBase * 0.26));
     } else if (st.glyphEffect === 'horizon-cut') {
       const cutMid = isLower ? (xTop + BASELINE) * 0.5 : 42;
       finalGlyphPolys = sliceHorizonCut(finalGlyphPolys, [[cutMid - 2.6, cutMid + 1.4], [cutMid + 4.2, cutMid + 6.0]]);
@@ -1774,7 +1823,7 @@
     }
 
     // On Star Wars galactic spurs, keep tight tracking so neighbor spurs bridge cleanly!
-    const spurKern = effSpur > 2 ? -Math.min(4.5, effSpur * 0.35) : 0;
+    const spurKern = effSpur > 2 ? -Math.min(1.6, effSpur * 0.16) : 0;
     const adv = st.monospace
       ? 60 * st.widthScale + st.spacing
       : effGw * ws + extra + leftPad + rightOver + spurKern + (isScript ? st.spacing * 0.35 : st.spacing);
@@ -1807,17 +1856,17 @@
         polys.push(...move(r.polys, x, lineY));
         x += r.adv;
       }
-      // Overline / Underline / Frame banner bars (Stranger Things, Sci-Fi Title Banners!)
+      // Overline / Underline / Frame banner bars (Stranger Things on block top/bottom!)
       if (x > 4 && st.topBar && st.topBar !== 'none') {
         const bh = Math.max(2.6, st.weight * (st.weightScale || 1) * 0.36);
         let barPolys = [];
-        if (st.topBar === 'overline' || st.topBar === 'frame') {
-          barPolys.push(orient([[0, lineY + 6], [x, lineY + 6], [x, lineY + 6 + bh], [0, lineY + 6 + bh]], true));
+        if ((st.topBar === 'overline' || st.topBar === 'frame') && li === 0) {
+          barPolys.push(orient([[0, lineY + 4], [x, lineY + 4], [x, lineY + 4 + bh], [0, lineY + 4 + bh]], true));
         }
-        if (st.topBar === 'underline' || st.topBar === 'frame') {
-          barPolys.push(orient([[0, lineY + 83], [x, lineY + 83], [x, lineY + 83 + bh], [0, lineY + 83 + bh]], true));
+        if ((st.topBar === 'underline' || st.topBar === 'frame') && li === lines.length - 1) {
+          barPolys.push(orient([[0, lineY + 84], [x, lineY + 84], [x, lineY + 84 + bh], [0, lineY + 84 + bh]], true));
         }
-        if (st.glyphEffect === 'outline') barPolys = unionEffectPolys(barPolys, 'outline', Math.max(1.4, bh * 0.35));
+        if (barPolys.length && st.glyphEffect === 'outline') barPolys = unionEffectPolys(barPolys, 'outline', Math.max(1.4, bh * 0.32));
         polys.push(...barPolys);
       }
       maxW = Math.max(maxW, x);
@@ -2125,10 +2174,14 @@
       }
 
       const ovMode = (ov && ov.partModes && ov.partModes[role]) || 'auto';
+      // Cutout contours (area < 0) inherit their parent contour's solid/outline mode so eyes & internal holes stay preserved in Split Solid-Head/Body!
+      const effectiveRole = (it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0 && ovMode === 'auto')
+        ? (items[it.parentIdx].role || 'head')
+        : role;
       let itemFillMode = st.fillMode;
       if (ovMode === 'solid' || ovMode === 'outline') itemFillMode = ovMode;
-      else if (pStyle === 'solid-head') itemFillMode = role === 'head' ? 'solid' : 'outline';
-      else if (pStyle === 'solid-body') itemFillMode = role === 'body' ? 'solid' : 'outline';
+      else if (pStyle === 'solid-head') itemFillMode = effectiveRole === 'head' ? 'solid' : 'outline';
+      else if (pStyle === 'solid-body') itemFillMode = effectiveRole === 'body' ? 'solid' : 'outline';
       else if (pStyle === 'tinted-outline') itemFillMode = 'outline';
 
       const isSolid = itemFillMode === 'solid';
@@ -2255,8 +2308,8 @@
     let finalSec = applyGlobalXf(secPolys);
     if (st.pixelMode) {
       canUseExactSvg = false;
-      finalPri = pixelizePolys(finalPri, 4.8);
-      if (finalSec.length) finalSec = pixelizePolys(finalSec, 4.8);
+      finalPri = pixelizePolys(finalPri, 3.6);
+      if (finalSec.length) finalSec = pixelizePolys(finalSec, 3.6);
     }
     const exactD = canUseExactSvg && finalSec.length === 0 ? rawSolidSvgD.join('') : '';
 
