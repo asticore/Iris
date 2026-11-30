@@ -179,15 +179,16 @@
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
-    const step = 0.75;
+    const step = 0.65;
     const x0 = Math.floor(minX) - 3, y0 = Math.floor(minY) - 3;
-    const w = Math.min(260, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
-    const h = Math.min(220, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
+    const w = Math.min(280, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
+    const h = Math.min(240, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
     const grid = rasterizeMask(polys, x0, y0, w, h, step);
 
-    // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step = 0.75u)
+    // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step)
     const INF = 30000;
     const dist = new Uint16Array(w * h);
+    let maxDist = 0;
     for (let i = 0; i < w * h; i++) dist[i] = grid[i] ? INF : 0;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -211,6 +212,7 @@
         if (x + 1 < w && y + 1 < h && dist[idx + w + 1] + 4 < d) d = dist[idx + w + 1] + 4;
         if (x > 0 && y + 1 < h && dist[idx + w - 1] + 4 < d) d = dist[idx + w - 1] + 4;
         dist[idx] = d;
+        if (d > maxDist) maxDist = d;
       }
     }
 
@@ -219,11 +221,10 @@
     if (effect === 'outline') {
       for (let i = 0; i < w * h; i++) if (dist[i] > 0 && dist[i] <= thresh) mask[i] = 1;
     } else {
-      // 'inline': crisp dual-rail neon walls (~2.1u wall + ~1.75u hollow center channel)
-      const spineMin = Math.max(8, Math.round((wallUnits * 0.72 / step) * 3));
-      const spineMax = spineMin + Math.max(6, Math.round((wallUnits * 0.62 / step) * 3));
+      // 'inline': bold architectural dual-rail walls enclosing a crisp carved central inline slit (zero intersection confetti)
+      const railThresh = Math.max(7, Math.round((wallUnits * 0.92 / step) * 3));
       for (let i = 0; i < w * h; i++) {
-        if (dist[i] > 0 && (dist[i] <= spineMin || dist[i] > spineMax)) mask[i] = 1;
+        if (dist[i] > 0 && dist[i] <= railThresh) mask[i] = 1;
       }
     }
 
@@ -275,7 +276,7 @@
         // Remove collinear staircase points, then smooth staircase jaggies with RDP + light corner-preserving smoothing
         const isPos = area(raw) >= 0;
         let simp = simplifyPts(raw, true, step * 0.78);
-        if (simp.length >= 3 && Math.abs(area(simp)) > 1.0) {
+        if (simp.length >= 3 && Math.abs(area(simp)) > 2.5) {
           contours.push(orient(simp, isPos));
         }
       }
@@ -946,9 +947,10 @@
     const brH = style === 'bracketed' ? Math.max(2.5, ext * (st.bracketSize || 0.65)) : style === 'wedge' ? Math.max(2, ext * 0.45) : 0;
 
     if (kind === 'ball') {
-      const r = Math.max(2.2, stemW * (st.terminalBalls === 'teardrop' ? 0.56 : 0.62));
+      const r = Math.max(1.8, stemW * (st.terminalBalls === 'teardrop' ? 0.38 : 0.46));
       const dx = anchor.dx || 0, dy = anchor.dy || 0;
-      const bx = x - dx * r * 0.45, by = y - dy * r * 0.45;
+      // Pull inward along inward vector (+dx,+dy) so terminal ball blends naturally onto stroke tip
+      const bx = x + dx * r * 0.55, by = y + dy * r * 0.55;
       return [orient(circle(bx, by, r, 20), true)];
     }
 
@@ -1118,14 +1120,16 @@
     return out;
   }
 
-  // Sci-Fi / Pop-Culture specialized base skeletons (Star Wars Galactic, NASA 1975 Worm, 14-Segment LCD)
+  // Sci-Fi / Pop-Culture specialized base skeletons (full Star Wars Galactic A-Z + 0-9, full NASA Worm A-Z, 14-Segment LCD)
   const GALACTIC_GLYPHS = {
     A: { w: 70, s: [[[9, 75], [29, 15], [41, 15], [61, 75]], [[18, 53], [52, 53]]] },
+    B: { w: 66, s: [[[14, 75], [14, 15], [36, 15], ['arc', 36, 30, 14, 15, 270, 450], [14, 45], [38, 45], ['arc', 38, 60, 15, 15, 270, 450], [14, 75]]] },
     C: { w: 66, s: [[[56, 15], [27, 15], ['arc', 27, 45, 16, 30, 270, 90], [56, 75]]] },
     D: { w: 68, s: [[[15, 75], [15, 15], [34, 15], ['arc', 34, 45, 20, 30, 270, 450], [15, 75]]] },
     E: { w: 62, s: [[[53, 15], [15, 15], [15, 75], [54, 75]], [[15, 45], [44, 45]]] },
     F: { w: 58, s: [[[52, 15], [15, 15], [15, 75]], [[15, 45], [44, 45]]] },
     G: { w: 68, s: [[[56, 15], [27, 15], ['arc', 27, 45, 16, 30, 270, 90], [55, 75], [55, 46], [36, 46]]] },
+    H: { w: 68, s: [[[14, 15], [14, 75]], [[54, 15], [54, 75]], [[14, 45], [54, 45]]] },
     I: { w: 32, s: [[[16, 15], [16, 75]]] },
     J: { w: 54, s: [[[40, 15], [40, 58], ['arc', 26, 58, 14, 17, 0, 180], [12, 54]]] },
     K: { w: 68, s: [[[14, 15], [14, 75]], [[53, 15], [20, 45], [55, 75]]] },
@@ -1134,16 +1138,29 @@
     N: { w: 68, s: [[[14, 75], [14, 15], [54, 75], [54, 15]]] },
     O: { w: 68, s: [[['arc', 34, 45, 22, 30, 0, 360]]] },
     P: { w: 62, s: [[[15, 75], [15, 15], [35, 15], ['arc', 35, 31, 15, 16, 270, 450], [15, 47]]] },
+    Q: { w: 68, s: [[['arc', 34, 45, 22, 30, 0, 360]], [[39, 58], [59, 75]]] },
     R: { w: 68, s: [[[15, 75], [15, 15], [37, 15], ['arc', 37, 30.5, 15, 15.5, 270, 450], [15, 46]], [[34, 46], [53, 75]]] },
     S: { w: 64, s: [[[56, 15], [24, 15], ['arc', 24, 29.5, 12.5, 14.5, 270, 90], [40, 44], ['arc', 40, 59.5, 12.5, 15.5, 270, 450], [8, 75]]] },
     T: { w: 62, s: [[[6, 15], [56, 15]], [[31, 15], [31, 75]]] },
     U: { w: 66, s: [[[15, 15], [15, 55], ['arc', 33, 55, 18, 20, 180, 0], [51, 15]]] },
     V: { w: 68, s: [[[12, 15], [30, 75], [38, 75], [56, 15]]] },
     W: { w: 88, s: [[[11, 15], [26, 75], [32, 75], [44, 29], [56, 75], [62, 75], [77, 15]]] },
+    X: { w: 68, s: [[[12, 15], [56, 75]], [[56, 15], [12, 75]]] },
+    Y: { w: 66, s: [[[12, 15], [33, 46], [54, 15]], [[33, 46], [33, 75]]] },
     Z: { w: 62, s: [[[10, 15], [52, 15], [10, 75], [52, 75]]] },
+    '0': { w: 64, s: [[['arc', 32, 45, 20, 30, 0, 360]]] },
+    '1': { w: 46, s: [[[10, 22], [26, 15], [26, 75]], [[10, 75], [38, 75]]] },
+    '2': { w: 62, s: [[[10, 28], ['arc', 31, 28, 19, 13, 180, 380], [10, 75], [52, 75]]] },
+    '3': { w: 62, s: [[[12, 15], [48, 15], [30, 42], ['arc', 32, 58, 19, 17, 270, 500], [10, 75]]] },
+    '4': { w: 64, s: [[[44, 75], [44, 15], [10, 55], [54, 55]]] },
+    '5': { w: 62, s: [[[51, 15], [15, 15], [15, 42], [33, 42], ['arc', 33, 58, 18, 17, 270, 500], [10, 75]]] },
+    '6': { w: 62, s: [[[49, 15], [28, 15], ['arc', 31, 45, 19, 30, 270, 90], ['arc', 32, 58, 18, 17, 90, 450]]] },
+    '7': { w: 60, s: [[[9, 15], [51, 15], [22, 75]]] },
+    '8': { w: 64, s: [[['arc', 32, 29.5, 16, 14.5, 0, 360]], [['arc', 32, 59.5, 18, 15.5, 0, 360]]] },
+    '9': { w: 62, s: [[['arc', 30, 31, 18, 16, 0, 360]], [[48, 31], [48, 56], ['arc', 29, 59, 19, 16, 0, 145], [14, 73]]] },
   };
 
-  // Authentic 1975 Danne & Blackburn NASA Worm continuous rounded tubular glyphs
+  // Authentic 1975 Danne & Blackburn NASA Worm continuous rounded tubular glyphs (full A-Z)
   const NASA_WORM_GLYPHS = {
     A: { w: 68, s: [[[12, 75], [18, 35], ['arc', 34, 35, 16, 20, 180, 360], [50, 35], [56, 75]]] },
     B: { w: 64, s: [[[14, 75], [14, 16], [35, 16], ['arc', 35, 30, 14, 14, 270, 450], [14, 44], [37, 44], ['arc', 37, 59.5, 15, 15.5, 270, 450], [14, 75]]] },
@@ -1154,19 +1171,23 @@
     G: { w: 66, s: [[[50, 22], ['arc', 32, 45, 20, 29, 325, 25], [52, 47], [34, 47]]] },
     H: { w: 66, s: [[[14, 16], [14, 75]], [[52, 16], [52, 75]], [[14, 45], [52, 45]]] },
     I: { w: 30, s: [[[15, 16], [15, 75]]] },
+    J: { w: 52, s: [[[39, 16], [39, 57], ['arc', 26, 57, 13, 18, 0, 180], [13, 52]]] },
     K: { w: 62, s: [[[14, 16], [14, 75]], [[50, 16], [23, 45], [51, 75]]] },
     L: { w: 54, s: [[[14, 16], [14, 59], ['arc', 27, 59, 13, 16, 180, 90], [46, 75]]] },
     M: { w: 82, s: [[[12, 75], [12, 31], ['arc', 26.5, 31, 14.5, 16, 180, 360], [41, 31], [41, 72]], [[41, 31], ['arc', 55.5, 31, 14.5, 16, 180, 360], [70, 31], [70, 75]]] },
     N: { w: 68, s: [[[14, 75], [14, 28], ['arc', 25, 28, 11, 13, 180, 335], [43, 62], ['arc', 54, 62, 11, 13, 155, 0], [65, 15]]] },
     O: { w: 66, s: [[['arc', 33, 45.5, 20, 29.5, 0, 360]]] },
     P: { w: 60, s: [[[15, 75], [15, 16], [33, 16], ['arc', 33, 31, 15, 15, 270, 450], [15, 46]]] },
+    Q: { w: 68, s: [[['arc', 33, 45.5, 20, 29.5, 0, 360]], [[36, 56], ['arc', 48, 66, 8, 9, 270, 360], [56, 75]]] },
     R: { w: 64, s: [[[15, 75], [15, 16], [33, 16], ['arc', 33, 30.5, 14.5, 14.5, 270, 450], [15, 45]], [[32, 45], ['arc', 41, 56, 9, 11, 270, 360], [50, 75]]] },
     S: { w: 60, s: [[[48, 16], [24, 16], ['arc', 24, 30, 12.5, 14, 270, 90], [36, 44], ['arc', 36, 59.5, 12.5, 15.5, 270, 450], [11, 75]]] },
     T: { w: 58, s: [[[8, 16], [50, 16]], [[29, 16], [29, 75]]] },
     U: { w: 64, s: [[[13, 16], [13, 57], ['arc', 32, 57, 19, 18, 180, 0], [51, 16]]] },
     V: { w: 66, s: [[[12, 15], [22, 58], ['arc', 33, 58, 11, 17, 180, 0], [44, 58], [54, 15]]] },
     W: { w: 88, s: [[[10, 15], [16, 58], ['arc', 27.5, 58, 11.5, 17, 180, 0], [39, 26], [50.5, 58], ['arc', 62, 58, 11.5, 17, 180, 0], [73.5, 58], [78, 15]]] },
+    X: { w: 64, s: [[[14, 16], [50, 75]], [[50, 16], [14, 75]]] },
     Y: { w: 64, s: [[[12, 15], [18, 36], ['arc', 32, 36, 14, 14, 180, 0], [46, 36], [52, 15]], [[32, 50], [32, 75]]] },
+    Z: { w: 60, s: [[[12, 16], [42, 16], ['arc', 42, 24, 8, 8, 270, 395], [16, 67], ['arc', 16, 75, 8, 8, 145, 90], [48, 75]]] },
   };
 
   // Hexagonal beveled LED segment polygon builder (DeLorean / 14-Segment Display!)
@@ -1211,7 +1232,7 @@
     G: [0,1,4,5,6,7], H: [1,2,3,4,5,6], I: [0,7,8,9], J: [2,5,6,7], K: [1,3,5,11,13], L: [1,5,7],
     M: [1,2,5,6,10,11], N: [1,2,5,6,10,13], O: [0,1,2,5,6,7], P: [0,1,2,3,4,5], Q: [0,1,2,5,6,7,13],
     R: [0,1,2,3,4,5,13], S: [0,1,3,4,6,7], T: [0,8,9], U: [1,2,5,6,7], V: [1,5,11,12],
-    W: [1,2,5,6,12,13], X: [10,11,12,13], Y: [10,11,9], Z: [0,7,11,12], '-': [3,4],
+    V: [1,5,11,12], W: [1,2,5,6,12,13], X: [10,11,12,13], Y: [10,11,9], Z: [0,7,11,12], '-': [3,4], '+': [3,4,8,9], '/': [11,12], '?': [0,2,4,9], '!': [2,6],
   };
 
   function resolveBaseGlyph(ch, baseGlyph, st, ov) {
@@ -1747,17 +1768,17 @@
       };
       // S, C, G, E, F, Z: crisp Star Jedi cap & base horizontal rails (cleanly flush without diagonal collision!)
       if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.58, topOuter, gwScaled - 3 + wing, topOuter + barH);
-      if (baseCh === 'T' || baseCh === 'Z') addBar(3 - wing * 0.75, topOuter, gwScaled * 0.42, topOuter + barH);
+      if (baseCh === 'T' || baseCh === 'Z' || baseCh === '7') addBar(3 - wing * 0.75, topOuter, gwScaled * 0.42, topOuter + barH);
       if (baseCh === 'S') addBar(3 - wing * 0.75, botOuter - barH, gwScaled * 0.46, botOuter);
-      if (baseCh === 'E' || baseCh === 'L') addBar(gwScaled * 0.55, botOuter - barH, gwScaled - 3 + wing, botOuter);
-      if (baseCh === 'R' || baseCh === 'K') {
+      if (baseCh === 'E' || baseCh === 'L' || baseCh === '2') addBar(gwScaled * 0.55, botOuter - barH, gwScaled - 3 + wing, botOuter);
+      if (baseCh === 'R' || baseCh === 'K' || baseCh === 'B') {
         addBar(4 - wing * 0.55, topOuter, 21 * ws, topOuter + barH);
         addBar(4 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
-        addBar(gwScaled * 0.62, botOuter - barH, gwScaled - 3 + wing, botOuter);
+        if (baseCh !== 'B') addBar(gwScaled * 0.62, botOuter - barH, gwScaled - 3 + wing, botOuter);
       } else if (baseCh === 'A') {
         addBar(5 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
         addBar(gwScaled - 21 * ws, botOuter - barH, gwScaled - 5 + wing * 0.55, botOuter);
-      } else if (baseCh === 'W' || baseCh === 'V') {
+      } else if (baseCh === 'W' || baseCh === 'V' || baseCh === 'Y' || baseCh === 'X') {
         addBar(5 - wing * 0.45, topOuter, 20 * ws, topOuter + barH);
         addBar(gwScaled - 20 * ws, topOuter, gwScaled - 5 + wing * 0.45, topOuter + barH);
       } else if (baseCh === 'M' || baseCh === 'N' || baseCh === 'H') {
@@ -2013,7 +2034,7 @@
         const [, cx, cy, r, fill] = sh;
         const cPts = circle(cx, cy, r, 40);
         const autoR = explicitRole || (fill && r <= 7 ? 'detail' : '');
-        items.push({ kind: fill ? 'fill' : 'stroke', pts: cPts, closed: true, role: autoR, isSmallDot: Boolean(fill && r <= 7), si });
+        items.push({ kind: fill ? 'fill' : 'stroke', pts: cPts, closed: true, role: autoR, isSmallDot: Boolean(fill && r <= 7), isRing: !fill, si });
       } else if (t === 'r') {
         const [, x, y, w, h, fill] = sh;
         const rPts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
@@ -2021,16 +2042,19 @@
       }
     }
 
-    // Check containment for solid cutouts on ALL stroke/rect/circle icons (even when @head/@body is tagged, e.g. ban, peace-symbol, clock)
+    // Check containment for solid cutouts on ALL stroke/rect/circle icons (skip hollow rings so ban/clock/search strokes remain positive!)
     if (items.length >= 2) {
       const withAll = items.map((it) => ({ it, b: polyBounds(it.pts), span: 0 }));
-      withAll.forEach((w) => { w.span = (w.b.maxX - w.b.minX) + (w.b.maxY - w.b.maxY + w.b.maxY - w.b.minY); });
-      for (const w of withAll) {
+      withAll.forEach((w) => { w.span = (w.b.maxX - w.b.minX) + (w.b.maxY - w.b.minY); });
+      for (let wi = 0; wi < withAll.length; wi++) {
+        const w = withAll[wi];
         if (w.it.kind === 'contour') continue;
-        for (const outer of withAll) {
-          if (outer === w || outer.it.kind === 'contour' || !outer.it.closed || outer.span <= w.span * 1.28) continue;
+        for (let oi = 0; oi < withAll.length; oi++) {
+          const outer = withAll[oi];
+          if (outer === w || outer.it.kind === 'contour' || !outer.it.closed || outer.it.isRing || outer.span <= w.span * 1.28) continue;
           if (w.b.minX > outer.b.minX + 1.5 && w.b.maxX < outer.b.maxX - 1.5 && w.b.minY > outer.b.minY + 1.5 && w.b.maxY < outer.b.maxY - 1.5) {
             w.it.isCutoutInSolid = true;
+            w.it.parentIdx = oi;
             if (!w.it.role) w.it.role = 'detail';
             break;
           }
@@ -2148,10 +2172,11 @@
         (pStyle === 'two-color' && role === 'body');
       itemLayer[idx] = toSec ? 'sec' : 'pri';
     }
-    // Ensure negative cutout holes punch out of whichever layer their containing parent went to!
+    // Ensure cutout holes (contour holes & isCutoutInSolid shapes) inherit their parent's layer so duotone & SplitHead punch cleanly!
     for (let idx = 0; idx < items.length; idx++) {
       const it = items[idx];
-      if (it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0) {
+      const isHole = (it.kind === 'contour' && it.area < 0) || it.isCutoutInSolid;
+      if (isHole && it.parentIdx >= 0) {
         const ovMode = (ov && ov.partModes && ov.partModes[it.role || 'detail']) || 'auto';
         if (ovMode === 'auto') itemLayer[idx] = itemLayer[it.parentIdx];
       }
@@ -2174,8 +2199,9 @@
       }
 
       const ovMode = (ov && ov.partModes && ov.partModes[role]) || 'auto';
-      // Cutout contours (area < 0) inherit their parent contour's solid/outline mode so eyes & internal holes stay preserved in Split Solid-Head/Body!
-      const effectiveRole = (it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0 && ovMode === 'auto')
+      // Cutouts inherit their parent's solid/outline mode so eyes, drum windows & tennis seams punch cleanly in Split Solid-Head/Body!
+      const isHole = (it.kind === 'contour' && it.area < 0) || it.isCutoutInSolid;
+      const effectiveRole = (isHole && it.parentIdx >= 0 && ovMode === 'auto')
         ? (items[it.parentIdx].role || 'head')
         : role;
       let itemFillMode = st.fillMode;
@@ -2254,9 +2280,9 @@
           targetArr.push(orient(fPts, pol));
         }
       } else {
-        // Stroke item
+        // Stroke item (explicit hollow @ring circles keep open ring stroke even in solid mode!)
         canUseExactSvg = false;
-        if (isSolid && !it.isCutoutInSolid && it.closed && pts.length >= 3 && dashMode === 'solid') {
+        if (isSolid && !it.isRing && !it.isCutoutInSolid && it.closed && pts.length >= 3 && dashMode === 'solid') {
           const sPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
           targetArr.push(orient(sPts, true));
         } else {

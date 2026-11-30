@@ -216,8 +216,8 @@
         },
         'Stranger Things (Benguiat)': {
           archetype: 'serif', glyphEffect: 'outline', topBar: 'overline', serif: true, serifStyle: 'wedge',
-          contrast: 0.54, stressAngle: -10, crossbarShift: -4, cap: 'butt', join: 'miter', serifLen: 9.5, serifThick: 0.62,
-          widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.26,
+          contrast: 0.40, stressAngle: -10, crossbarShift: -4, cap: 'butt', join: 'miter', serifLen: 9.2, serifThick: 0.62,
+          widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.32,
         },
         'Jurassic / Tribal Inline': {
           archetype: 'grotesque', glyphEffect: 'inline', allCaps: true, taper: 0.14, contrast: 0.24,
@@ -269,8 +269,8 @@
       presets: {
         'Times New Roman': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.66, stressAngle: -16,
-          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.68,
-          widthScale: 0.92, roundness: 0.96, aperture: 'semi', xHeightScale: 1.22, ascenderScale: 1.02, descenderScale: 1.0, spacing: 0, weightScale: 0.86,
+          terminalBalls: 'teardrop', tittleStyle: 'round', cap: 'butt', join: 'bevel', serifLen: 7.5, serifThick: 0.44, bracketSize: 0.65,
+          widthScale: 0.92, roundness: 0.96, aperture: 'semi', xHeightScale: 1.22, ascenderScale: 1.02, descenderScale: 1.0, spacing: 0, weightScale: 0.84,
         },
         'Georgia': {
           archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.56, stressAngle: -10,
@@ -319,8 +319,8 @@
         },
         'Bodoni / Didot': {
           archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.84, stressAngle: 0,
-          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'miter', serifLen: 10.5, serifThick: 0.32, bracketSize: 0,
-          widthScale: 0.96, roundness: 0.98, aperture: 'closed', xHeightScale: 1.14, ascenderScale: 1.04, spacing: 1, weightScale: 0.94,
+          terminalBalls: 'ball', tittleStyle: 'round', cap: 'butt', join: 'miter', serifLen: 10.0, serifThick: 0.26, bracketSize: 0,
+          widthScale: 0.96, roundness: 0.98, aperture: 'closed', xHeightScale: 1.14, ascenderScale: 1.04, spacing: 1, weightScale: 0.88,
         },
         'Cormorant Garamond': {
           archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.68, stressAngle: -20,
@@ -374,8 +374,8 @@
       presets: {
         'Futura': {
           archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'miter',
-          roundness: 1.15, aperture: 'semi', tittleStyle: 'round', aStyle: 'single', gStyle: 'single', gCapStyle: 'geometric', mStyle: 'splayed', yStyle: 'straight',
-          widthScale: 1.0, xHeightScale: 1.04, ascenderScale: 1.08, spacing: 2, weightScale: 0.94,
+          roundness: 1.15, aperture: 'semi', tittleStyle: 'round', aStyle: 'single', gStyle: 'single', gCapStyle: 'geometric', rStyle: 'straight', qStyle: 'crossing', mStyle: 'splayed', yStyle: 'straight',
+          widthScale: 1.0, xHeightScale: 1.04, ascenderScale: 1.08, spacing: 2, weightScale: 0.92,
         },
         'Montserrat / Gotham': {
           archetype: 'geometric', serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
@@ -387,10 +387,15 @@
           roundness: 1.14, aperture: 'semi', tittleStyle: 'round', aStyle: 'single', gStyle: 'single', gCapStyle: 'geometric',
           widthScale: 1.03, xHeightScale: 1.24, spacing: 1, weightScale: 0.94,
         },
-        'Gill Sans / Optima': {
-          archetype: 'humanist', serif: false, stemFlare: 0.65, contrast: 0.28, stressAngle: -12, cap: 'butt', join: 'round',
-          aperture: 'open', tittleStyle: 'round', aStyle: 'double', gStyle: 'double', mStyle: 'splayed',
+        'Gill Sans': {
+          archetype: 'humanist', serif: false, stemFlare: 0, contrast: 0.10, stressAngle: -6, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'round', aStyle: 'double', gStyle: 'double', rStyle: 'straight', qStyle: 'crossing', mStyle: 'splayed',
           widthScale: 0.95, roundness: 1.06, xHeightScale: 1.14, spacing: 1, weightScale: 0.92,
+        },
+        'Optima (Flared Humanist)': {
+          archetype: 'humanist', serif: false, stemFlare: 0.72, contrast: 0.28, stressAngle: -12, cap: 'butt', join: 'round',
+          aperture: 'open', tittleStyle: 'round', aStyle: 'double', gStyle: 'double', mStyle: 'splayed',
+          widthScale: 0.96, roundness: 1.08, xHeightScale: 1.14, spacing: 1, weightScale: 0.90,
         },
         'Trebuchet / Fira Sans': {
           archetype: 'humanist', serif: false, contrast: 0.12, cap: 'butt', join: 'round',
@@ -409,7 +414,7 @@
       presets: {
         'Courier Prime (Monospace)': {
           archetype: 'serif', serif: true, serifStyle: 'rounded-slab', contrast: 0, cap: 'round', join: 'round',
-          monospace: true, serifLen: 8.5, serifThick: 0.82, xHeightScale: 1.2, widthScale: 1.0, weightScale: 0.78,
+          monospace: true, serifLen: 8.0, serifThick: 0.65, xHeightScale: 1.18, widthScale: 1.0, weightScale: 0.68,
         },
         'JetBrains / Fira Code': {
           archetype: 'grotesque', serif: false, contrast: 0, cap: 'butt', join: 'round',
@@ -443,7 +448,7 @@
       presets: {
         'Pacifico (Brush Script)': {
           scriptMode: 'casual', contrast: 0.28, stressAngle: -14, slant: 9, cap: 'round', join: 'round',
-          widthScale: 1.02, xHeightScale: 1.12, spacing: 0, weightScale: 1.12,
+          widthScale: 1.02, xHeightScale: 1.12, spacing: 1, weightScale: 0.96,
         },
         'Great Vibes (Calligraphy)': {
           scriptMode: 'formal', contrast: 0.78, stressAngle: -28, slant: 22, cap: 'round', join: 'round',
@@ -471,8 +476,8 @@
           aperture: 'closed', widthScale: 0.68, xHeightScale: 1.36, lineHeight: 0.98, spacing: 1, weightScale: 0.98,
         },
         'Impact / Anton (Heavy Compressed)': {
-          archetype: 'grotesque', allCaps: true, serif: false, contrast: 0.10, cap: 'butt', join: 'bevel',
-          aperture: 'closed', widthScale: 0.74, xHeightScale: 1.42, lineHeight: 0.98, spacing: 0, weightScale: 1.34,
+          archetype: 'grotesque', allCaps: false, serif: false, contrast: 0.22, cap: 'butt', join: 'bevel',
+          aperture: 'closed', widthScale: 0.74, xHeightScale: 1.40, lineHeight: 0.98, spacing: 0, weightScale: 1.24,
         },
         'Oswald (Web Condensed)': {
           archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
@@ -519,7 +524,8 @@
     'Helvetica / Arial': 'Helvetica Neue / Arial',
     'Inter / Roboto': 'Inter',
     'Futura / Montserrat': 'Futura',
-    'Gill / Humanist Sans': 'Gill Sans / Optima',
+    'Gill / Humanist Sans': 'Gill Sans',
+    'Gill Sans / Optima': 'Gill Sans',
     'Nunito / Varela Rounded': 'Nunito / Quicksand (Rounded)',
     'JetBrains / Code Mono': 'JetBrains / Fira Code',
     'Bebas Neue / Impact': 'Bebas Neue (Tall Condensed)',
@@ -548,7 +554,8 @@
     'Futura': 'Futura, "Century Gothic", sans-serif',
     'Montserrat / Gotham': 'Montserrat, Avenir, "Gotham", sans-serif',
     'Poppins / Century Gothic': 'Poppins, "Century Gothic", Avenir, sans-serif',
-    'Gill Sans / Optima': '"Gill Sans", Optima, Calibri, sans-serif',
+    'Gill Sans': '"Gill Sans", Calibri, sans-serif',
+    'Optima (Flared Humanist)': 'Optima, Candara, sans-serif',
     'Trebuchet / Fira Sans': '"Trebuchet MS", "Fira Sans", sans-serif',
     'Nunito / Quicksand (Rounded)': '"Arial Rounded MT Bold", Nunito, Quicksand, sans-serif',
     'Courier Prime (Monospace)': '"Courier New", Courier, monospace',

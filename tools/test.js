@@ -155,6 +155,26 @@ assert(Math.max(...nasaDX) - Math.min(...nasaDX) >= 35, 'NASA Worm D bowl spans 
 const splitArrow = C.iconPolys(window.IRIS_ICONS['circle-arrow-right'], { fillMode: 'outline', weight: 7.5, partStyle: 'solid-head' }, 'circle-arrow-right');
 assert(splitArrow.polys.some((p) => C.area(p) < 0), 'Split solid-head preserves interior cutout arrow inside solid head');
 
+// 6h. Hollow @ring icons keep diagonal slash / clock hands / lens open in Solid, Duotone & Split modes
+for (const rk of ['ban', 'search', 'peace-symbol', 'clock-wall']) {
+  const rs = C.iconPolys(window.IRIS_ICONS[rk], { fillMode: 'solid', weight: 10 }, rk);
+  assert(rs.polys.length >= 20 && !rs.polys.some((p) => C.area(p) < -1500), `${rk} keeps hollow ring instead of pancake fill`);
+}
+const banSplit = C.iconPolys(window.IRIS_ICONS.ban, { fillMode: 'outline', weight: 7.5, partStyle: 'solid-head' }, 'ban');
+assert(!banSplit.polys.some((p) => C.area(p) < 0), 'ban slash stays positive in Split Solid-Head mode');
+
+// 6i. Complete 26-letter Galactic + NASA Worm + Punctuation LCD coverage & Tron clean inline
+for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
+  const gSw = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'galactic', glyphEffect: 'outline', weight: 10 }, ch);
+  assert(gSw.polys.length >= 1, `Galactic hollow renders ${ch}`);
+}
+for (const ch of 'JQXZ') {
+  const gNw = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'nasa-worm', cap: 'round', weight: 10 }, ch);
+  assert(gNw.polys.length >= 1, `NASA Worm renders ${ch}`);
+}
+const tronQ = C.glyphPolys(window.IRIS_GLYPHS.Q, { glyphEffect: 'inline', weight: 11.2 }, 'Q');
+assert(tronQ.polys.length <= 4, 'Tron inline Q renders clean continuous dual-rail without center confetti specks');
+
 // 7. Full icon font build smoke test
 const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));
 const ib = opentype.parse(font.toArrayBuffer());
