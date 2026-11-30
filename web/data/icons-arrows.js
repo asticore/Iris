@@ -1,223 +1,51 @@
+/* Geometry includes Font Awesome Free (CC BY 4.0) & Lucide (ISC) compatible paths + Iris parametric vectors. */
 (window.IRIS_ICON_SETS = window.IRIS_ICON_SETS || {})["Arrows"] = ({
-  "arrow-up-right": { l: "Arrow Up Right", t: "diagonal northeast ne upper right", s: [
-    ["s", [22,78],[68,32]],
-    ["f", [80,20],[80,52],[48,20],"z"]
-  ] },
-  "arrow-down-right": { l: "Arrow Down Right", t: "diagonal southeast se lower right", s: [
-    ["s", [22,22],[68,68]],
-    ["f", [80,80],[80,48],[48,80],"z"]
-  ] },
-  "arrow-up-left": { l: "Arrow Up Left", t: "diagonal northwest nw upper left", s: [
-    ["s", [78,78],[32,32]],
-    ["f", [20,20],[20,52],[52,20],"z"]
-  ] },
-  "arrow-down-left": { l: "Arrow Down Left", t: "diagonal southwest sw lower left", s: [
-    ["s", [78,22],[32,68]],
-    ["f", [20,80],[20,48],[52,80],"z"]
-  ] },
-  "arrows-left-right": { l: "Arrows Left Right", t: "horizontal swap both directions width", s: [
-    ["s", [24,50],[76,50]],
-    ["f", [14,50],[36,36],[36,64],"z"],
-    ["f", [86,50],[64,36],[64,64],"z"]
-  ] },
-  "arrows-up-down": { l: "Arrows Up Down", t: "vertical swap both directions height", s: [
-    ["s", [50,24],[50,76]],
-    ["f", [50,14],[36,36],[64,36],"z"],
-    ["f", [50,86],[36,64],[64,64],"z"]
-  ] },
-  "arrows-up-down-left-right": { l: "Arrows Up Down Left Right", t: "move drag four way pan reposition", s: [
-    ["s", [50,20],[50,80]],
-    ["s", [20,50],[80,50]],
-    ["f", [50,12],[40,28],[60,28],"z"],
-    ["f", [50,88],[40,72],[60,72],"z"],
-    ["f", [12,50],[28,40],[28,60],"z"],
-    ["f", [88,50],[72,40],[72,60],"z"]
-  ] },
-  "arrow-rotate-left": { l: "Arrow Rotate Left", t: "undo revert back counterclockwise reset", s: [
-    ["s", ["arc",50,50,30,30,210,-90]],
-    ["f", [32,20],[48,10],[48,30],"z"]
-  ] },
-  "arrow-rotate-right": { l: "Arrow Rotate Right", t: "redo forward clockwise reload turn", s: [
-    ["s", ["arc",50,50,30,30,-30,270]],
-    ["f", [68,20],[52,10],[52,30],"z"]
-  ] },
-  "arrows-rotate": { l: "Arrows Rotate", t: "refresh reload sync cycle update", s: [
-    ["s", ["arc",50,50,30,30,-80,60]],
-    ["s", ["arc",50,50,30,30,120,240]],
-    ["f", [57,80],[72,81],[64,68],"z"],
-    ["f", [43,20],[36,32],[28,19],"z"]
-  ] },
-  "chevron-left": { l: "Chevron Left", t: "previous back arrow less prev", s: [
-    ["s", [62,22],[34,50],[62,78]]
-  ] },
-  "chevron-up": { l: "Chevron Up", t: "collapse top upward raise arrow", s: [
-    ["s", [22,62],[50,34],[78,62]]
-  ] },
-  "chevron-down": { l: "Chevron Down", t: "expand dropdown more open arrow", s: [
-    ["s", [22,38],[50,66],[78,38]]
-  ] },
-  "chevrons-left": { l: "Chevrons Left", t: "rewind first skip back double previous", s: [
-    ["s", [52,22],[24,50],[52,78]],
-    ["s", [78,22],[50,50],[78,78]]
-  ] },
-  "chevrons-right": { l: "Chevrons Right", t: "fast forward skip next double advance", s: [
-    ["s", [48,22],[76,50],[48,78]],
-    ["s", [22,22],[50,50],[22,78]]
-  ] },
-  "chevrons-up": { l: "Chevrons Up", t: "scroll top double upward jump", s: [
-    ["s", [22,52],[50,24],[78,52]],
-    ["s", [22,78],[50,50],[78,78]]
-  ] },
-  "chevrons-down": { l: "Chevrons Down", t: "scroll bottom double downward more", s: [
-    ["s", [22,22],[50,50],[78,22]],
-    ["s", [22,48],[50,76],[78,48]]
-  ] },
-  "angle-left": { l: "Angle Left", t: "bracket previous back less prev", s: [
-    ["s", [58,30],[40,50],[58,70]]
-  ] },
-  "angle-right": { l: "Angle Right", t: "bracket next forward greater more", s: [
-    ["s", [42,30],[60,50],[42,70]]
-  ] },
-  "caret-up": { l: "Caret Up", t: "triangle sort ascending top peak", s: [
-    ["f", [50,30],[82,66],[18,66],"z"]
-  ] },
-  "caret-down": { l: "Caret Down", t: "triangle dropdown select descending menu", s: [
-    ["f", [18,34],[82,34],[50,70],"z"]
-  ] },
-  "caret-left": { l: "Caret Left", t: "triangle previous back pointer", s: [
-    ["f", [30,50],[66,18],[66,82],"z"]
-  ] },
-  "caret-right": { l: "Caret Right", t: "triangle next forward play pointer", s: [
-    ["f", [70,50],[34,18],[34,82],"z"]
-  ] },
-  "circle-arrow-left": { l: "Circle Arrow Left", t: "back previous round button navigate", s: [
-    ["c", 50,50,38,0],
-    ["s", [66,50],[40,50]],
-    ["f", [34,50],[46,38],[46,62],"z"]
-  ] },
-  "circle-arrow-right": { l: "Circle Arrow Right", t: "next forward round button navigate", s: [
-    ["c", 50,50,38,0],
-    ["s", [34,50],[60,50]],
-    ["f", [66,50],[54,38],[54,62],"z"]
-  ] },
-  "circle-arrow-up": { l: "Circle Arrow Up", t: "top upload round button raise", s: [
-    ["c", 50,50,38,0],
-    ["s", [50,66],[50,40]],
-    ["f", [50,32],[38,46],[62,46],"z"]
-  ] },
-  "circle-arrow-down": { l: "Circle Arrow Down", t: "download round button lower descend", s: [
-    ["c", 50,50,38,0],
-    ["s", [50,34],[50,60]],
-    ["f", [50,68],[38,54],[62,54],"z"]
-  ] },
-  "arrow-turn-up": { l: "Arrow Turn Up", t: "level up enter return bend corner", s: [
-    ["s", [18,64],[46,64],["arc",46,36,28,28,90,0]],
-    ["f", [74,12],[62,36],[86,36],"z"]
-  ] },
-  "arrow-turn-down": { l: "Arrow Turn Down", t: "level down bend corner lower reverse", s: [
-    ["s", [18,36],[46,36],["arc",46,64,28,28,270,360]],
-    ["f", [74,88],[62,64],[86,64],"z"]
-  ] },
-  "share-arrow": { l: "Share Arrow", t: "export upload send out box publish", s: [
-    ["s", [34,46],[24,46],[24,84],[76,84],[76,46],[66,46]],
-    ["s", [50,60],[50,24]],
-    ["f", [50,12],[38,30],[62,30],"z"]
-  ] },
-  "reply": { l: "Reply", t: "respond answer back message return", s: [
-    ["s", [30,40],[60,40],["arc",60,62,22,22,270,360],[82,84]],
-    ["f", [16,40],[34,26],[34,54],"z"]
-  ] },
-  "forward-arrow": { l: "Forward Arrow", t: "forward send redirect pass share next", s: [
-    ["s", [70,40],[40,40],["arc",40,62,22,22,270,180],[18,84]],
-    ["f", [84,40],[66,26],[66,54],"z"]
-  ] },
-  "shuffle": { l: "Shuffle", t: "random mix crossing swap randomize", s: [
-    ["s", [18,32],[36,32],[64,68],[78,68]],
-    ["s", [18,68],[36,68],[64,32],[78,32]],
-    ["f", [86,32],[70,22],[70,42],"z"],
-    ["f", [86,68],[70,58],[70,78],"z"]
-  ] },
-  "repeat": { l: "Repeat", t: "loop again cycle replay redo", s: [
-    ["s", [22,56],[22,40],["arc",32,40,10,10,180,270],[68,30],["arc",68,40,10,10,270,360],[78,62]],
-    ["f", [78,76],[68,62],[88,62],"z"],
-    ["s", [70,74],[32,74],["arc",32,64,10,10,90,180],[22,56]]
-  ] },
-  "sort-up": { l: "Sort Up", t: "ascending order sort increasing ascend", s: [
-    ["f", [50,18],[78,46],[22,46],"z"],
-    ["s", [34,64],[66,64]],
-    ["s", [34,78],[66,78]]
-  ] },
-  "sort-down": { l: "Sort Down", t: "descending order sort decreasing descend", s: [
-    ["f", [50,82],[78,54],[22,54],"z"],
-    ["s", [34,36],[66,36]],
-    ["s", [34,22],[66,22]]
-  ] },
-  "expand": { l: "Expand", t: "enlarge grow outward fullscreen stretch", s: [
-    ["s", [34,34],[18,18]],
-    ["s", [66,66],[82,82]],
-    ["s", [66,34],[82,18]],
-    ["s", [34,66],[18,82]],
-    ["f", [14,14],[14,36],[36,14],"z"],
-    ["f", [86,86],[86,64],[64,86],"z"],
-    ["f", [86,14],[64,14],[86,36],"z"],
-    ["f", [14,86],[36,86],[14,64],"z"]
-  ] },
-  "compress": { l: "Compress", t: "shrink reduce inward collapse squeeze", s: [
-    ["s", [16,16],[34,34]],
-    ["s", [84,16],[66,34]],
-    ["s", [84,84],[66,66]],
-    ["s", [16,84],[34,66]],
-    ["f", [44,44],[44,20],[20,44],"z"],
-    ["f", [56,44],[56,20],[80,44],"z"],
-    ["f", [56,56],[56,80],[80,56],"z"],
-    ["f", [44,56],[44,80],[20,56],"z"]
-  ] },
-  "maximize": { l: "Maximize", t: "fullscreen enlarge widen full window", s: [
-    ["s", [18,40],[18,18],[40,18]],
-    ["s", [60,18],[82,18],[82,40]],
-    ["s", [82,60],[82,82],[60,82]],
-    ["s", [40,82],[18,82],[18,60]]
-  ] },
-  "minimize": { l: "Minimize", t: "shrink reduce smaller restore exit window", s: [
-    ["s", [40,18],[40,40],[18,40]],
-    ["s", [60,18],[60,40],[82,40]],
-    ["s", [82,60],[60,60],[60,82]],
-    ["s", [18,60],[40,60],[40,82]]
-  ] },
-  "down-left-and-up-right-to-center": { l: "Down Left And Up Right To Center", t: "compress converge gather inward meet center", s: [
-    ["s", [16,84],[34,66]],
-    ["s", [84,16],[66,34]],
-    ["f", [44,56],[44,80],[20,56],"z"],
-    ["f", [56,44],[56,20],[80,44],"z"]
-  ] },
-  "turn-left": { l: "Turn Left", t: "bend corner left return curve redirect", s: [
-    ["s", [64,82],[64,54],["arc",36,54,28,28,0,-90]],
-    ["f", [12,26],[36,38],[36,14],"z"]
-  ] },
-  "turn-right": { l: "Turn Right", t: "bend corner right return curve redirect", s: [
-    ["s", [36,82],[36,54],["arc",64,54,28,28,180,270]],
-    ["f", [88,26],[64,38],[64,14],"z"]
-  ] },
-  "location-arrow": { l: "Location Arrow", t: "navigate gps pointer direction compass", s: [
-    ["s", [50,14],[82,84],[50,68],[18,84],"z"]
-  ] },
-  "arrow-trend-up": { l: "Arrow Trend Up", t: "growth increase rising chart stats profit", s: [
-    ["s", [16,72],[40,48],[56,62],[74,32]],
-    ["f", [84,22],[84,50],[56,22],"z"]
-  ] },
-  "arrow-trend-down": { l: "Arrow Trend Down", t: "decline decrease falling chart stats loss", s: [
-    ["s", [16,28],[40,52],[56,38],[74,68]],
-    ["f", [84,78],[84,50],[56,78],"z"]
-  ] },
-  "right-left": { l: "Right Left", t: "swap exchange trade opposite both ways", s: [
-    ["s", [22,36],[74,36]],
-    ["f", [86,36],[70,26],[70,46],"z"],
-    ["s", [78,64],[26,64]],
-    ["f", [14,64],[30,54],[30,74],"z"]
-  ] },
-  "right-to-bracket": { l: "Right To Bracket", t: "sign in login enter access log in door", s: [
-    ["s", [52,22],[76,22],[76,78],[52,78]],
-    ["s", [18,50],[60,50]],
-    ["f", [70,50],[54,38],[54,62],"z"]
-  ] }
+  "arrow-up-right": { l: "Arrow Up Right", t: "diagonal northeast ne upper right", s: [["s","@head",[42,22],[78,22],[78,58]],["s","@body",[78,22],[22,78]]] },
+  "arrow-down-right": { l: "Arrow Down Right", t: "diagonal southeast se lower right", s: [["s","@head",[78,42],[78,78],[42,78]],["s","@body",[78,78],[22,22]]] },
+  "arrow-up-left": { l: "Arrow Up Left", t: "diagonal northwest nw upper left", s: [["s","@head",[22,58],[22,22],[58,22]],["s","@body",[22,22],[78,78]]] },
+  "arrow-down-left": { l: "Arrow Down Left", t: "diagonal southwest sw lower left", s: [["s","@head",[58,78],[22,78],[22,42]],["s","@body",[22,78],[78,22]]] },
+  "arrows-left-right": { l: "Arrows Left Right", t: "horizontal swap both directions width", s: [["s","@head",[34,32],[16,50],[34,68]],["s","@head",[66,32],[84,50],[66,68]],["s","@body",[16,50],[84,50]]] },
+  "arrows-up-down": { l: "Arrows Up Down", t: "vertical swap both directions height", s: [["s","@head",[32,34],[50,16],[68,34]],["s","@head",[32,66],[50,84],[68,66]],["s","@body",[50,16],[50,84]]] },
+  "arrows-up-down-left-right": { l: "Arrows Up Down Left Right", t: "move drag four way pan reposition", s: [["s","@head",[38,26],[50,14],[62,26]],["s","@head",[38,74],[50,86],[62,74]],["s","@head",[26,38],[14,50],[26,62]],["s","@head",[74,38],[86,50],[74,62]],["s","@body",[50,14],[50,86]],["s","@body",[14,50],[86,50]]] },
+  "arrow-rotate-left": { l: "Arrow Rotate Left", t: "undo revert back counterclockwise reset", s: [["s","@head",[20,18],[20,38],[40,38]],["s","@body",[21,37],["arc",50,52,30,30,210,495]]] },
+  "arrow-rotate-right": { l: "Arrow Rotate Right", t: "redo forward clockwise reload turn", s: [["s","@head",[80,18],[80,38],[60,38]],["s","@body",[79,37],["arc",50,52,30,30,330,45]]] },
+  "arrows-rotate": { l: "Arrows Rotate", t: "refresh reload sync cycle update", s: [["s","@head",[78,18],[78,38],[58,38]],["s","@body",["arc",50,50,30,30,195,340]],["s","@head",[22,82],[22,62],[42,62]],["s","@body",["arc",50,50,30,30,15,160]]] },
+  "chevron-left": { l: "Chevron Left", t: "previous back arrow less prev", s: [["s","@head",[64,20],[34,50],[64,80]]] },
+  "chevron-up": { l: "Chevron Up", t: "collapse top upward raise arrow", s: [["s","@head",[20,64],[50,34],[80,64]]] },
+  "chevron-down": { l: "Chevron Down", t: "expand dropdown more open arrow", s: [["s","@head",[20,36],[50,66],[80,36]]] },
+  "chevrons-left": { l: "Chevrons Left", t: "rewind first skip back double previous", s: [["s","@head",[48,22],[20,50],[48,78]],["s","@body",[78,22],[50,50],[78,78]]] },
+  "chevrons-right": { l: "Chevrons Right", t: "fast forward skip next double advance", s: [["s","@head",[52,22],[80,50],[52,78]],["s","@body",[22,22],[50,50],[22,78]]] },
+  "chevrons-up": { l: "Chevrons Up", t: "scroll top double upward jump", s: [["s","@head",[22,48],[50,20],[78,48]],["s","@body",[22,78],[50,50],[78,78]]] },
+  "chevrons-down": { l: "Chevrons Down", t: "scroll bottom double downward more", s: [["s","@head",[22,52],[50,80],[78,52]],["s","@body",[22,22],[50,50],[78,22]]] },
+  "angle-left": { l: "Angle Left", t: "bracket previous back less prev", s: [["s","@head",[59,26],[35,50],[59,74]]] },
+  "angle-right": { l: "Angle Right", t: "bracket next forward greater more", s: [["s","@head",[41,26],[65,50],[41,74]]] },
+  "caret-up": { l: "Caret Up", t: "triangle sort ascending top peak", s: [["p","M140.3 135.2c12.6-10.3 31.1-9.5 42.8 2.2l128 128c9.2 9.2 11.9 22.9 6.9 34.9S301.4 320 288.5 320l-256 0c-12.9 0-24.6-7.8-29.6-19.8S.7 274.5 9.9 265.4l128-128 2.4-2.2z",320,512]] },
+  "caret-down": { l: "Caret Down", t: "triangle dropdown select descending menu", s: [["p","M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z",320,512]] },
+  "caret-left": { l: "Caret Left", t: "triangle previous back pointer", s: [["p","M7.7 235.8c-10.3 12.6-9.5 31.1 2.2 42.8l128 128c9.2 9.2 22.9 11.9 34.9 6.9s19.8-16.6 19.8-29.6l0-256c0-12.9-7.8-24.6-19.8-29.6s-25.7-2.2-34.9 6.9l-128 128-2.2 2.4z",256,512]] },
+  "caret-right": { l: "Caret Right", t: "triangle next forward play pointer", s: [["p","M249.3 235.8c10.2 12.6 9.5 31.1-2.2 42.8l-128 128c-9.2 9.2-22.9 11.9-34.9 6.9S64.5 396.9 64.5 384l0-256c0-12.9 7.8-24.6 19.8-29.6s25.7-2.2 34.9 6.9l128 128 2.2 2.4z",256,512]] },
+  "circle-arrow-left": { l: "Circle Arrow Left", t: "back previous round button navigate", s: [["p","M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM135 239l80-80c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-39 39 150.1 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-150.1 0 39 39c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-80-80c-9.4-9.4-9.4-24.6 0-33.9z",512,512]] },
+  "circle-arrow-right": { l: "Circle Arrow Right", t: "next forward round button navigate", s: [["p","M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm41-159c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l39-39-150.1 0c-13.3 0-24-10.7-24-24s10.7-24 24-24l150.1 0-39-39c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l80 80c9.4 9.4 9.4 24.6 0 33.9l-80 80z",512,512]] },
+  "circle-arrow-up": { l: "Circle Arrow Up", t: "top upload round button raise", s: [["p","M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm17-377l80 80c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-39-39 0 150.1c0 13.3-10.7 24-24 24s-24-10.7-24-24l0-150.1-39 39c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l80-80c9.4-9.4 24.6-9.4 33.9 0z",512,512]] },
+  "circle-arrow-down": { l: "Circle Arrow Down", t: "download round button lower descend", s: [["p","M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM239 377l-80-80c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l39 39 0-150.1c0-13.3 10.7-24 24-24s24 10.7 24 24l0 150.1 39-39c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-80 80c-9.4 9.4-24.6 9.4-33.9 0z",512,512]] },
+  "arrow-turn-up": { l: "Arrow Turn Up", t: "level up enter return bend corner", s: [["s","@head",[48,36],[66,18],[84,36]],["s","@body",[18,78],[46,78],["arc",46,58,20,20,90,0],[66,18]]] },
+  "arrow-turn-down": { l: "Arrow Turn Down", t: "level down bend corner lower reverse", s: [["s","@head",[48,64],[66,82],[84,64]],["s","@body",[18,22],[46,22],["arc",46,42,20,20,270,360],[66,82]]] },
+  "share-arrow": { l: "Share Arrow", t: "export upload send out box publish", s: [["s","@head",[34,32],[50,16],[66,32]],["s","@head",[50,16],[50,62]],["s","@body",[28,48],[20,48],[20,84],[80,84],[80,48],[72,48]]] },
+  "reply": { l: "Reply", t: "respond answer back message return", s: [["p","M204.2 18.4c12 5 19.8 16.6 19.8 29.6l0 80 112 0c97.2 0 176 78.8 176 176 0 113.3-81.5 163.9-100.2 174.1-2.5 1.4-5.3 1.9-8.1 1.9-10.9 0-19.7-8.9-19.7-19.7 0-7.5 4.3-14.4 9.8-19.5 9.4-8.8 22.2-26.4 22.2-56.7 0-53-43-96-96-96l-96 0 0 80c0 12.9-7.8 24.6-19.8 29.6s-25.7 2.2-34.9-6.9l-160-160c-12.5-12.5-12.5-32.8 0-45.3l160-160c9.2-9.2 22.9-11.9 34.9-6.9z",512,512]] },
+  "forward-arrow": { l: "Forward Arrow", t: "forward send redirect pass share next", s: [["p","M307.8 18.4c-12 5-19.8 16.6-19.8 29.6l0 80-112 0c-97.2 0-176 78.8-176 176 0 113.3 81.5 163.9 100.2 174.1 2.5 1.4 5.3 1.9 8.1 1.9 10.9 0 19.7-8.9 19.7-19.7 0-7.5-4.3-14.4-9.8-19.5-9.4-8.8-22.2-26.4-22.2-56.7 0-53 43-96 96-96l96 0 0 80c0 12.9 7.8 24.6 19.8 29.6s25.7 2.2 34.9-6.9l160-160c12.5-12.5 12.5-32.8 0-45.3l-160-160c-9.2-9.2-22.9-11.9-34.9-6.9z",512,512]] },
+  "shuffle": { l: "Shuffle", t: "random mix crossing swap randomize", s: [["s","@head",[70,20],[84,32],[70,44]],["s","@head",[70,56],[84,68],[70,80]],["s","@body",[16,32],[35,32],[63,68],[84,68]],["s","@body",[16,68],[35,68],[63,32],[84,32]]] },
+  "repeat": { l: "Repeat", t: "loop again cycle replay redo", s: [["s","@head",[68,18],[82,30],[68,42]],["s","@body",[20,48],[20,40],["arc",30,40,10,10,180,270],[82,30]],["s","@head",[32,58],[18,70],[32,82]],["s","@body",[80,52],[80,60],["arc",70,60,10,10,0,90],[18,70]]] },
+  "sort-up": { l: "Sort Up", t: "ascending order sort increasing ascend", s: [["p","M32 224c-12.9 0-24.6-7.8-29.6-19.8S.2 178.5 9.4 169.4l160-160c12.5-12.5 32.8-12.5 45.3 0l160 160c9.2 9.2 11.9 22.9 6.9 34.9S364.9 224 352 224L32 224z",384,512]] },
+  "sort-down": { l: "Sort Down", t: "descending order sort decreasing descend", s: [["p","M32 288c-12.9 0-24.6 7.8-29.6 19.8S.2 333.5 9.4 342.6l160 160c12.5 12.5 32.8 12.5 45.3 0l160-160c9.2-9.2 11.9-22.9 6.9-34.9S364.9 288 352 288L32 288z",384,512]] },
+  "expand": { l: "Expand", t: "enlarge grow outward fullscreen stretch", s: [["s","@head",[16,38],[16,16],[38,16]],["s","@head",[62,16],[84,16],[84,38]],["s","@head",[84,62],[84,84],[62,84]],["s","@head",[38,84],[16,84],[16,62]],["s","@body",[16,16],[38,38]],["s","@body",[84,16],[62,38]],["s","@body",[84,84],[62,62]],["s","@body",[16,84],[38,62]]] },
+  "compress": { l: "Compress", t: "shrink reduce inward collapse squeeze", s: [["s","@head",[18,40],[40,40],[40,18]],["s","@head",[60,18],[60,40],[82,40]],["s","@head",[82,60],[60,60],[60,82]],["s","@head",[40,82],[40,60],[18,60]],["s","@body",[16,16],[40,40]],["s","@body",[84,16],[60,40]],["s","@body",[84,84],[60,60]],["s","@body",[16,84],[40,60]]] },
+  "maximize": { l: "Maximize", t: "fullscreen enlarge widen full window", s: [["s","@head",[16,38],[16,16],[38,16]],["s","@head",[62,16],[84,16],[84,38]],["s","@body",[84,62],[84,84],[62,84]],["s","@body",[38,84],[16,84],[16,62]]] },
+  "minimize": { l: "Minimize", t: "shrink reduce smaller restore exit window", s: [["s","@head",[38,16],[38,38],[16,38]],["s","@head",[62,16],[62,38],[84,38]],["s","@body",[84,62],[62,62],[62,84]],["s","@body",[16,62],[38,62],[38,84]]] },
+  "down-left-and-up-right-to-center": { l: "Down Left And Up Right To Center", t: "compress converge gather inward meet center", s: [["s","@head",[60,18],[60,40],[82,40]],["s","@head",[40,82],[40,60],[18,60]],["s","@body",[84,16],[60,40]],["s","@body",[16,84],[40,60]]] },
+  "turn-left": { l: "Turn Left", t: "bend corner left return curve redirect", s: [["s","@head",[36,18],[18,36],[36,54]],["s","@body",[78,82],[78,56],["arc",58,56,20,20,0,-90],[18,36]]] },
+  "turn-right": { l: "Turn Right", t: "bend corner right return curve redirect", s: [["s","@head",[64,18],[82,36],[64,54]],["s","@body",[22,82],[22,56],["arc",42,56,20,20,180,270],[82,36]]] },
+  "location-arrow": { l: "Location Arrow", t: "navigate gps pointer direction compass", s: [["p","M477.9 75.5c4.5-11.8 1.7-25.2-7.2-34.1s-22.3-11.8-34.1-7.2l-416 160C7.9 199-.3 211.2 0 224.7s9.1 25.4 21.9 29.6l176.8 58.9 58.9 176.8c4.3 12.8 16.1 21.6 29.6 21.9s25.7-7.9 30.6-20.5l160-416z",512,512]] },
+  "arrow-trend-up": { l: "Arrow Trend Up", t: "growth increase rising chart stats profit", s: [["s","@head",[60,26],[84,26],[84,50]],["s","@body",[16,72],[40,48],[55,63],[84,26]]] },
+  "arrow-trend-down": { l: "Arrow Trend Down", t: "decline decrease falling chart stats loss", s: [["s","@head",[60,74],[84,74],[84,50]],["s","@body",[16,28],[40,52],[55,37],[84,74]]] },
+  "right-left": { l: "Right Left", t: "swap exchange trade opposite both ways", s: [["s","@head",[68,20],[84,34],[68,48]],["s","@body",[84,34],[18,34]],["s","@head",[32,52],[16,66],[32,80]],["s","@body",[16,66],[82,66]]] },
+  "right-to-bracket": { l: "Right To Bracket", t: "sign in login enter access log in door", s: [["s","@head",[46,32],[64,50],[46,68]],["s","@head",[16,50],[64,50]],["s","@body",[54,18],[82,18],[82,82],[54,82]]] }
 });

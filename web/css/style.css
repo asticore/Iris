@@ -70,3 +70,10 @@ button.chip.on{border-color:var(--ok);color:var(--ink);background:rgba(16,185,12
 .inspector h4{margin:12px 0 5px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;font-size:12px;margin:0 0 8px}
 .msg{color:var(--mute);font-size:12px;margin:4px 0}
+.preset-bar{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.save-box{display:flex;gap:4px;margin-top:6px}
+.save-box input{flex:1;min-width:0;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12px}
+.part-grid{display:flex;flex-direction:column;gap:5px;margin:6px 0 10px}
+.part-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
+.part-row select{padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:11.5px}
+.toast{font-size:11.5px;color:var(--ok);margin-top:4px;font-weight:500}

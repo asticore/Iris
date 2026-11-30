@@ -1,25 +1,36 @@
-/* Iris portal UI: 1:1 locked Brands, tweakable Icons, and parametric multilingual DIY Font Studio */
+/* Iris portal UI: 1:1 locked Brands, multi-part FontAwesome-parity Icons, categorized Presets + JSON I/O, and DIY Font Studio */
 (function () {
   'use strict';
   const C = window.IrisCore, X = window.IrisExport;
   const GLYPHS = window.IRIS_GLYPHS || {}, ICONS = window.IRIS_ICONS || {}, CATS = window.IRIS_CATS || [];
   const ALTS = window.IRIS_GLYPH_ALTS || {};
   const $ = (s, el) => (el || document).querySelector(s);
-  const KEY = 'iris-state-v3';
+  const KEY = 'iris-state-v4';
+  const LEGACY_KEY = 'iris-state-v3';
 
   // ---------- control schemas ----------
   const ICON_SHAPE = [
+    { k: 'fillMode', l: 'Fill mode', t: 'select', o: ['outline', 'solid'] },
     { k: 'weight', l: 'Weight', t: 'range', min: 2, max: 20, step: 0.5 },
     { k: 'cap', l: 'Ends', t: 'select', o: ['round', 'square', 'butt'] },
-    { k: 'join', l: 'Corners', t: 'select', o: ['round', 'bevel'] },
+    { k: 'join', l: 'Corners', t: 'select', o: ['round', 'miter', 'bevel'] },
+    { k: 'cornerSharpness', l: 'Sharpness', t: 'range', min: 0, max: 1, step: 0.05 },
+    { k: 'strokeDash', l: 'Stroke line', t: 'select', o: ['solid', 'dashed', 'dotted'] },
     { k: 'contrast', l: 'Contrast', t: 'range', min: 0, max: 0.8, step: 0.05 },
     { k: 'widthScale', l: 'Width', t: 'range', min: 0.6, max: 1.5, step: 0.05 },
     { k: 'slant', l: 'Slant', t: 'range', min: -20, max: 25, step: 1 },
+    { k: 'rotate', l: 'Rotate', t: 'range', min: -180, max: 180, step: 15 },
+    { k: 'flipH', l: 'Flip H', t: 'check' },
     { k: 'color', l: 'Color', t: 'color' },
     { k: 'useBrandColor', l: 'Brand colors', t: 'check' },
-    { k: 'fillMode', l: 'Fill', t: 'select', o: ['outline', 'solid'] },
-    { k: 'rotate', l: 'Rotate', t: 'range', min: -180, max: 180, step: 15 },
-    { k: 'flipH', l: 'Flip', t: 'check' },
+  ];
+  const ICON_PARTS = [
+    { k: 'partStyle', l: 'Element style', t: 'select', o: ['unified', 'duotone', 'duotone-reverse', 'two-color', 'tinted-outline', 'solid-head', 'solid-body'] },
+    { k: 'bodyScale', l: 'Body / shaft', t: 'range', min: 0.55, max: 1.45, step: 0.05 },
+    { k: 'bodyWeight', l: 'Body weight', t: 'range', min: 0.45, max: 1.75, step: 0.05 },
+    { k: 'detailScale', l: 'Details / eyes', t: 'range', min: 0, max: 1.6, step: 0.05 },
+    { k: 'secondaryColor', l: 'Accent color', t: 'color' },
+    { k: 'secondaryOpacity', l: 'Accent alpha', t: 'range', min: 0.1, max: 1, step: 0.05 },
   ];
   const BADGE = [
     { k: 'badge', l: 'Badge', t: 'select', o: ['none', 'circle', 'rounded', 'square'] },
@@ -36,7 +47,7 @@
 
   const TYPE_PROPORTIONS = [
     { k: 'cap', l: 'Stroke ends', t: 'select', o: ['butt', 'round', 'square'] },
-    { k: 'join', l: 'Corners', t: 'select', o: ['round', 'bevel'] },
+    { k: 'join', l: 'Corners', t: 'select', o: ['round', 'miter', 'bevel'] },
     { k: 'contrast', l: 'Contrast', t: 'range', min: 0, max: 0.84, step: 0.02 },
     { k: 'stressAngle', l: 'Pen angle', t: 'range', min: -35, max: 45, step: 1 },
     { k: 'reverseContrast', l: 'Reverse contrast', t: 'check' },
@@ -68,145 +79,349 @@
     { k: 'sevenStyle', l: 'Digit 7', t: 'select', o: ['plain', 'crossed'] },
   ];
 
-  const ICON_PRESETS = {
-    'Default (Classic Regular)': {},
-    'FontAwesome Solid': { fillMode: 'solid', weight: 6, cap: 'round', join: 'round' },
-    'FontAwesome Light': { weight: 4.5, cap: 'round', join: 'round' },
-    'FontAwesome Thin': { weight: 2.5, cap: 'round', join: 'round' },
-    'FontAwesome Sharp Solid': { fillMode: 'solid', weight: 6, cap: 'square', join: 'bevel' },
-    'FontAwesome Sharp Regular': { weight: 8, cap: 'square', join: 'bevel' },
-    'FontAwesome Sharp Light': { weight: 4.5, cap: 'square', join: 'bevel' },
-    'FontAwesome Sharp Thin': { weight: 2.5, cap: 'square', join: 'bevel' },
-    'Official Brand Colors': { useBrandColor: true },
-    'Brand Social Circles': { badge: 'circle', color: '#ffffff', useBrandColor: true, badgePad: 16 },
-    'Times New Roman Match': { weight: 7, contrast: 0.5, widthScale: 0.94, cap: 'butt', join: 'bevel' },
-    'Playfair / Didone Match': { weight: 6.5, contrast: 0.75, widthScale: 1.05, cap: 'butt', join: 'bevel' },
-    'Roboto / Inter Match': { weight: 8, contrast: 0.05, widthScale: 0.96, cap: 'butt', join: 'round' },
-    'Futura / Geometric Match': { weight: 7, contrast: 0, widthScale: 1.12, cap: 'round', join: 'round' },
-    'Courier / Mono Match': { weight: 8.5, contrast: 0, widthScale: 1, cap: 'square', join: 'bevel' },
-    'Bold circle badge': { weight: 10, badge: 'circle', color: '#ffffff', badgeColor: '#4f46e5' },
-    'Flat shadow pop': { badge: 'circle', color: '#ffffff', badgeColor: '#f43f5e', shadow: 'long', shadowColor: '#9f1239', shadowLen: 30, shadowOpacity: 1 },
-    'App tile': { badge: 'rounded', color: '#ffffff', badgeColor: '#0ea5e9', shadow: 'flat', shadowLen: 5, shadowOpacity: 0.3 },
-    'Square tile': { badge: 'square', color: '#111827', badgeColor: '#fde047', weight: 9, cap: 'square', join: 'bevel' },
-  };
+  // ---------- Categorized Icon Presets (29 distinct presets in 5 groups) ----------
+  const ICON_PRESET_GROUPS = [
+    {
+      label: 'FontAwesome Classic',
+      presets: {
+        'FA Classic Solid': { fillMode: 'solid', weight: 10, cap: 'round', join: 'round' },
+        'FA Classic Regular': { fillMode: 'outline', weight: 7.5, cap: 'round', join: 'round' },
+        'FA Classic Light': { fillMode: 'outline', weight: 4.8, cap: 'round', join: 'round' },
+        'FA Classic Thin': { fillMode: 'outline', weight: 2.5, cap: 'round', join: 'round' },
+      },
+    },
+    {
+      label: 'FontAwesome Sharp & Duotone',
+      presets: {
+        'FA Sharp Solid': { fillMode: 'solid', weight: 10, cap: 'square', join: 'miter', cornerSharpness: 0.48 },
+        'FA Sharp Regular': { fillMode: 'outline', weight: 7.5, cap: 'square', join: 'miter', cornerSharpness: 0.48 },
+        'FA Sharp Light': { fillMode: 'outline', weight: 4.8, cap: 'square', join: 'miter', cornerSharpness: 0.48 },
+        'FA Sharp Thin': { fillMode: 'outline', weight: 2.5, cap: 'square', join: 'miter', cornerSharpness: 0.48 },
+        'FA Duotone Classic': { fillMode: 'solid', weight: 10, cap: 'round', join: 'round', partStyle: 'duotone', secondaryOpacity: 0.38 },
+        'FA Duotone Reverse': { fillMode: 'solid', weight: 10, cap: 'round', join: 'round', partStyle: 'duotone-reverse', secondaryOpacity: 0.38 },
+        'FA Duotone Indigo / Sky': { fillMode: 'solid', weight: 10, cap: 'round', join: 'round', partStyle: 'two-color', color: '#4f46e5', secondaryColor: '#38bdf8', secondaryOpacity: 0.92 },
+      },
+    },
+    {
+      label: 'Modern UI & Element Systems',
+      presets: {
+        'Lucide / Feather Clean': { fillMode: 'outline', weight: 6.2, cap: 'round', join: 'round' },
+        'Phosphor Tinted Duotone': { fillMode: 'outline', weight: 6.6, cap: 'round', join: 'round', partStyle: 'tinted-outline', secondaryOpacity: 0.22 },
+        'Split Solid-Head / Line-Body': { fillMode: 'outline', weight: 7.5, cap: 'round', join: 'round', partStyle: 'solid-head', bodyWeight: 0.85 },
+        'Split Line-Head / Solid-Body': { fillMode: 'outline', weight: 7.5, cap: 'round', join: 'round', partStyle: 'solid-body' },
+        'Compact Stubby Body': { fillMode: 'outline', weight: 8, cap: 'round', join: 'round', bodyScale: 0.72, bodyWeight: 0.82 },
+        'Extended Tall Body': { fillMode: 'outline', weight: 7, cap: 'round', join: 'round', bodyScale: 1.25 },
+        'Low-Poly Faceted': { fillMode: 'outline', weight: 6.5, cap: 'square', join: 'miter', cornerSharpness: 0.88 },
+        'Blueprint Dashed CAD': { fillMode: 'outline', weight: 4.2, cap: 'butt', join: 'miter', strokeDash: 'dashed' },
+      },
+    },
+    {
+      label: 'Typography-Matched Icons',
+      presets: {
+        'Times Editorial Match': { fillMode: 'outline', weight: 7, contrast: 0.52, widthScale: 0.94, cap: 'butt', join: 'miter' },
+        'Playfair Didone Match': { fillMode: 'outline', weight: 6.5, contrast: 0.74, widthScale: 1.04, cap: 'butt', join: 'miter' },
+        'Inter / Helvetica Match': { fillMode: 'outline', weight: 7.8, contrast: 0.05, widthScale: 0.97, cap: 'butt', join: 'round' },
+        'Futura Geometric Match': { fillMode: 'outline', weight: 7.2, contrast: 0, widthScale: 1.12, cap: 'square', join: 'miter', cornerSharpness: 0.35 },
+        'Courier Mono Slab': { fillMode: 'outline', weight: 8.2, contrast: 0, widthScale: 1, cap: 'square', join: 'bevel' },
+      },
+    },
+    {
+      label: 'Badges & Brand Buttons',
+      presets: {
+        'Official Brand Colors': { fillMode: 'solid', weight: 10, useBrandColor: true },
+        'Brand Social Circles': { fillMode: 'solid', weight: 10, badge: 'circle', color: '#ffffff', useBrandColor: true, badgePad: 16 },
+        'iOS App Tile': { fillMode: 'solid', weight: 10, badge: 'rounded', color: '#ffffff', badgeColor: '#0ea5e9', shadow: 'flat', shadowLen: 5, shadowOpacity: 0.3 },
+        'Pop Long Shadow': { fillMode: 'solid', weight: 10, badge: 'circle', color: '#ffffff', badgeColor: '#f43f5e', shadow: 'long', shadowColor: '#9f1239', shadowLen: 28, shadowOpacity: 1 },
+        'Cyber Yellow Square': { fillMode: 'outline', badge: 'square', color: '#111827', badgeColor: '#fde047', weight: 9, cap: 'square', join: 'miter' },
+      },
+    },
+  ];
 
-  // Calibrated against real system/Google typeface metrics & anatomy
-  const TYPE_PRESETS = {
-    'Times New Roman': {
-      archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.66, stressAngle: -16,
-      terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.68,
-      widthScale: 0.92, xHeightScale: 1.22, spacing: 0, weightScale: 0.86,
+  // ---------- Categorized Typeface Presets (42 famous presets in 7 groups) ----------
+  const TYPE_PRESET_GROUPS = [
+    {
+      label: 'Classic & Editorial Serifs',
+      presets: {
+        'Times New Roman': {
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.66, stressAngle: -16,
+          terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.68,
+          widthScale: 0.92, xHeightScale: 1.22, spacing: 0, weightScale: 0.86,
+        },
+        'Georgia': {
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.56, stressAngle: -10,
+          terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.62, bracketSize: 0.6,
+          widthScale: 1.03, xHeightScale: 1.26, spacing: 1, weightScale: 0.95,
+        },
+        'Garamond (EB Garamond)': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.58, stressAngle: -22,
+          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.55,
+          widthScale: 0.9, xHeightScale: 1.04, spacing: 0, weightScale: 0.82,
+        },
+        'Baskerville': {
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.68, stressAngle: -8,
+          terminalBalls: 'teardrop', cap: 'butt', join: 'bevel', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.72,
+          widthScale: 0.98, xHeightScale: 1.14, spacing: 1, weightScale: 0.88,
+        },
+        'Caslon (Adobe Caslon)': {
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.60, stressAngle: -15,
+          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 9.0, serifThick: 0.54, bracketSize: 0.65,
+          widthScale: 0.95, xHeightScale: 1.12, spacing: 0, weightScale: 0.88,
+        },
+        'Palatino / Book Antiqua': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.48, stressAngle: -18,
+          terminalBalls: 'none', cap: 'butt', join: 'bevel', serifLen: 8.5, serifThick: 0.56, bracketSize: 0.45,
+          widthScale: 1.03, xHeightScale: 1.18, spacing: 1, weightScale: 0.90,
+        },
+        'Merriweather': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.46, stressAngle: -12,
+          terminalBalls: 'none', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.68, bracketSize: 0.5,
+          widthScale: 1.02, xHeightScale: 1.30, spacing: 1, weightScale: 0.96,
+        },
+        'Spectral / Lora': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.54, stressAngle: -14,
+          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 8.5, serifThick: 0.5, bracketSize: 0.5,
+          widthScale: 0.97, xHeightScale: 1.20, spacing: 0, weightScale: 0.87,
+        },
+      },
     },
-    'Georgia': {
-      archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.56, stressAngle: -10,
-      terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.62, bracketSize: 0.6,
-      widthScale: 1.03, xHeightScale: 1.26, spacing: 1, weightScale: 0.95,
+    {
+      label: 'Modern, Luxury & Inscriptional Serifs',
+      presets: {
+        'Playfair Display': {
+          archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.78, stressAngle: 0,
+          terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 10.5, serifThick: 0.36, bracketSize: 0.15,
+          widthScale: 1.0, xHeightScale: 1.22, spacing: 1, weightScale: 0.94,
+        },
+        'Bodoni / Didot': {
+          archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.84, stressAngle: 0,
+          terminalBalls: 'ball', cap: 'butt', join: 'miter', serifLen: 11.0, serifThick: 0.32, bracketSize: 0,
+          widthScale: 0.96, xHeightScale: 1.14, spacing: 1, weightScale: 0.90,
+        },
+        'Cormorant Garamond': {
+          archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.66, stressAngle: -20,
+          terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 10.0, serifThick: 0.42, bracketSize: 0.5,
+          widthScale: 0.92, xHeightScale: 0.98, spacing: 1, weightScale: 0.78,
+        },
+        'Cinzel (Roman Inscriptional)': {
+          archetype: 'geometric', serif: true, serifStyle: 'wedge', contrast: 0.52, stressAngle: -12,
+          smallCaps: true, cap: 'butt', join: 'miter', serifLen: 9, serifThick: 0.5,
+          widthScale: 1.06, xHeightScale: 1.15, spacing: 4, weightScale: 0.85,
+        },
+      },
     },
-    'Garamond (EB Garamond)': {
-      archetype: 'serif', serif: true, serifStyle: 'wedge', contrast: 0.58, stressAngle: -22,
-      terminalBalls: 'teardrop', cap: 'butt', join: 'round', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.55,
-      widthScale: 0.9, xHeightScale: 1.04, spacing: 0, weightScale: 0.82,
+    {
+      label: 'Neo-Grotesque & UI Sans',
+      presets: {
+        'Helvetica Neue / Arial': {
+          archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
+          rStyle: 'curved', aStyle: 'double', gStyle: 'single', widthScale: 0.97, xHeightScale: 1.26, spacing: 0, weightScale: 0.95,
+        },
+        'Inter': {
+          archetype: 'grotesque', serif: false, contrast: 0.05, cap: 'butt', join: 'round',
+          rStyle: 'straight', lStyle: 'plain', widthScale: 0.97, xHeightScale: 1.29, spacing: 0, weightScale: 0.92,
+        },
+        'Roboto': {
+          archetype: 'grotesque', serif: false, contrast: 0.06, cap: 'butt', join: 'round',
+          rStyle: 'straight', gStyle: 'single', widthScale: 0.93, xHeightScale: 1.27, spacing: 0, weightScale: 0.92,
+        },
+        'Open Sans / Noto Sans': {
+          archetype: 'serif', serif: false, contrast: 0.10, cap: 'butt', join: 'round',
+          aStyle: 'double', gStyle: 'double', iCapStyle: 'barred', widthScale: 0.99, xHeightScale: 1.27, spacing: 1, weightScale: 0.90,
+        },
+        'Franklin / News Gothic': {
+          archetype: 'grotesque', serif: false, contrast: 0.15, cap: 'butt', join: 'bevel',
+          gStyle: 'double', widthScale: 0.89, xHeightScale: 1.24, spacing: 0, weightScale: 1.02,
+        },
+        'Verdana / Tahoma': {
+          archetype: 'grotesque', serif: false, contrast: 0.06, cap: 'butt', join: 'round',
+          iCapStyle: 'barred', widthScale: 1.10, xHeightScale: 1.32, spacing: 2, weightScale: 0.92,
+        },
+      },
     },
-    'Playfair Display / Didot': {
-      archetype: 'serif', serif: true, serifStyle: 'hairline', contrast: 0.8, stressAngle: 0,
-      terminalBalls: 'ball', cap: 'butt', join: 'bevel', serifLen: 10.5, serifThick: 0.35, bracketSize: 0,
-      widthScale: 1.0, xHeightScale: 1.18, spacing: 1, weightScale: 0.92,
+    {
+      label: 'Geometric & Humanist Sans',
+      presets: {
+        'Futura': {
+          archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'miter',
+          aStyle: 'single', gStyle: 'single', mStyle: 'splayed', widthScale: 1.03, xHeightScale: 1.06, spacing: 2, weightScale: 0.94,
+        },
+        'Montserrat / Gotham': {
+          archetype: 'geometric', serif: false, contrast: 0.04, cap: 'butt', join: 'miter',
+          aStyle: 'double', gStyle: 'single', mStyle: 'vertical', widthScale: 1.06, xHeightScale: 1.22, spacing: 2, weightScale: 0.98,
+        },
+        'Poppins / Century Gothic': {
+          archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'round',
+          aStyle: 'single', gStyle: 'single', widthScale: 1.05, xHeightScale: 1.25, spacing: 1, weightScale: 0.94,
+        },
+        'Gill Sans / Optima': {
+          archetype: 'serif', serif: false, contrast: 0.28, stressAngle: -12, cap: 'butt', join: 'round',
+          aStyle: 'double', gStyle: 'double', mStyle: 'splayed', widthScale: 0.95, xHeightScale: 1.14, spacing: 1, weightScale: 0.92,
+        },
+        'Trebuchet / Fira Sans': {
+          archetype: 'grotesque', serif: false, contrast: 0.12, cap: 'butt', join: 'round',
+          aStyle: 'double', gStyle: 'double', lStyle: 'tailed', widthScale: 0.95, xHeightScale: 1.25, spacing: 0, weightScale: 0.94,
+        },
+        'Nunito / Quicksand (Rounded)': {
+          archetype: 'geometric', serif: false, contrast: 0, cap: 'round', join: 'round',
+          aStyle: 'single', lStyle: 'tailed', widthScale: 1.02, xHeightScale: 1.22, spacing: 2, weightScale: 0.96,
+        },
+      },
     },
-    'Baskerville': {
-      archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.68, stressAngle: -8,
-      terminalBalls: 'teardrop', cap: 'butt', join: 'bevel', serifLen: 9.5, serifThick: 0.48, bracketSize: 0.72,
-      widthScale: 0.98, xHeightScale: 1.14, spacing: 1, weightScale: 0.88,
+    {
+      label: 'Monospace & Slab Serifs',
+      presets: {
+        'Courier Prime (Monospace)': {
+          archetype: 'serif', serif: true, serifStyle: 'rounded-slab', contrast: 0, cap: 'round', join: 'round',
+          monospace: true, serifLen: 10.5, serifThick: 0.82, xHeightScale: 1.2, widthScale: 1.0, weightScale: 0.78,
+        },
+        'JetBrains / Fira Code': {
+          archetype: 'grotesque', serif: false, contrast: 0, cap: 'butt', join: 'round',
+          monospace: true, zeroStyle: 'slashed', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.26, widthScale: 0.96, weightScale: 0.88,
+        },
+        'IBM Plex Mono': {
+          archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'miter',
+          monospace: true, zeroStyle: 'dotted', aStyle: 'double', gStyle: 'double', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.25, widthScale: 0.98, weightScale: 0.88,
+        },
+        'Space Mono': {
+          archetype: 'geometric', serif: false, contrast: 0.05, cap: 'square', join: 'bevel',
+          monospace: true, zeroStyle: 'dotted', rStyle: 'straight', xHeightScale: 1.22, widthScale: 1.0, weightScale: 0.90,
+        },
+        'Rockwell (Geometric Slab)': {
+          archetype: 'geometric', serif: true, serifStyle: 'slab', contrast: 0.05, cap: 'butt', join: 'miter',
+          serifLen: 10, serifThick: 0.95, aStyle: 'double', widthScale: 1.02, xHeightScale: 1.18, spacing: 1, weightScale: 0.98,
+        },
+        'Clarendon / Sentinel': {
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', contrast: 0.42, stressAngle: 0,
+          terminalBalls: 'ball', cap: 'butt', join: 'round', serifLen: 10.5, serifThick: 0.85, bracketSize: 0.75,
+          widthScale: 1.03, xHeightScale: 1.22, spacing: 1, weightScale: 0.98,
+        },
+        'Roboto Slab / Zilla Slab': {
+          archetype: 'grotesque', serif: true, serifStyle: 'slab', contrast: 0.14, cap: 'butt', join: 'round',
+          serifLen: 9.0, serifThick: 0.78, widthScale: 0.97, xHeightScale: 1.26, spacing: 0, weightScale: 0.92,
+        },
+      },
     },
-    'Cinzel (Roman Inscriptional)': {
-      archetype: 'geometric', serif: true, serifStyle: 'wedge', contrast: 0.52, stressAngle: -12,
-      smallCaps: true, cap: 'butt', join: 'bevel', serifLen: 9, serifThick: 0.5,
-      widthScale: 1.06, xHeightScale: 1.15, spacing: 4, weightScale: 0.85,
+    {
+      label: 'Scripts, Calligraphy & Handwriting',
+      presets: {
+        'Pacifico (Brush Script)': {
+          scriptMode: 'casual', contrast: 0.42, stressAngle: -18, slant: 14, cap: 'round', join: 'round',
+          widthScale: 0.98, spacing: 0, weightScale: 0.96,
+        },
+        'Great Vibes (Calligraphy)': {
+          scriptMode: 'formal', contrast: 0.76, stressAngle: -26, slant: 22, cap: 'round', join: 'round',
+          widthScale: 0.96, spacing: 0, weightScale: 0.88,
+        },
+        'Dancing Script': {
+          scriptMode: 'casual', contrast: 0.34, stressAngle: -14, slant: 11, cap: 'round', join: 'round',
+          widthScale: 0.95, xHeightScale: 1.18, spacing: 1, weightScale: 0.88,
+        },
+        'Caveat (Handwritten)': {
+          scriptMode: 'casual', contrast: 0.2, stressAngle: -10, slant: 8, cap: 'round', join: 'round',
+          widthScale: 0.94, spacing: 2, weightScale: 0.78,
+        },
+        'Architects Daughter (Drafting)': {
+          archetype: 'geometric', serif: false, contrast: 0.14, slant: 3, cap: 'round', join: 'round',
+          aStyle: 'single', gStyle: 'single', widthScale: 1.04, xHeightScale: 1.24, spacing: 2, weightScale: 0.82,
+        },
+      },
     },
-    'Helvetica / Arial': {
-      archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
-      widthScale: 0.96, xHeightScale: 1.26, spacing: 0, weightScale: 0.95,
+    {
+      label: 'Display, Poster & Unique',
+      presets: {
+        'Bebas Neue / Impact': {
+          archetype: 'grotesque', serif: false, contrast: 0.12, cap: 'butt', join: 'bevel',
+          widthScale: 0.72, xHeightScale: 1.42, spacing: -1, weightScale: 1.28,
+        },
+        'Oswald / Anton (Condensed)': {
+          archetype: 'grotesque', serif: false, contrast: 0.08, cap: 'butt', join: 'round',
+          widthScale: 0.78, xHeightScale: 1.36, spacing: 0, weightScale: 1.15,
+        },
+        'Unifraktur (Blackletter)': {
+          archetype: 'blackletter', serif: true, serifStyle: 'diamond', contrast: 0.72, stressAngle: 38,
+          cap: 'butt', join: 'bevel', widthScale: 0.9, xHeightScale: 1.22, spacing: 1, weightScale: 1.08,
+        },
+        'Stardos (Military Stencil)': {
+          archetype: 'grotesque', stencil: true, serif: false, contrast: 0.25, cap: 'butt', join: 'bevel',
+          widthScale: 1.02, xHeightScale: 1.25, spacing: 2, weightScale: 1.2,
+        },
+        'Limelight (Art Deco)': {
+          archetype: 'geometric', serif: false, contrast: 0.68, crossbarShift: 9, cap: 'butt', join: 'miter',
+          aStyle: 'single', mStyle: 'splayed', widthScale: 1.12, xHeightScale: 1.1, spacing: 4, weightScale: 1.05,
+        },
+        'Playbill (Western Slab)': {
+          archetype: 'serif', serif: true, serifStyle: 'slab', reverseContrast: true, contrast: 0.62,
+          cap: 'butt', join: 'bevel', serifLen: 11, serifThick: 1.15, widthScale: 0.88, xHeightScale: 1.24, spacing: 2, weightScale: 1.1,
+        },
+      },
     },
-    'Inter / Roboto': {
-      archetype: 'grotesque', serif: false, contrast: 0.05, cap: 'butt', join: 'round',
-      rStyle: 'straight', lStyle: 'plain', widthScale: 0.96, xHeightScale: 1.28, spacing: 0, weightScale: 0.92,
-    },
-    'Futura / Montserrat': {
-      archetype: 'geometric', serif: false, contrast: 0, cap: 'butt', join: 'bevel',
-      aStyle: 'single', gStyle: 'single', mStyle: 'splayed', widthScale: 1.04, xHeightScale: 1.08, spacing: 2, weightScale: 0.95,
-    },
-    'Gill / Humanist Sans': {
-      archetype: 'serif', serif: false, contrast: 0.24, stressAngle: -12, cap: 'butt', join: 'round',
-      aStyle: 'double', gStyle: 'double', widthScale: 0.94, xHeightScale: 1.14, spacing: 1, weightScale: 0.92,
-    },
-    'Nunito / Varela Rounded': {
-      archetype: 'geometric', serif: false, contrast: 0, cap: 'round', join: 'round',
-      aStyle: 'single', lStyle: 'tailed', widthScale: 1.02, xHeightScale: 1.22, spacing: 2, weightScale: 0.96,
-    },
-    'Bebas Neue / Impact': {
-      archetype: 'grotesque', serif: false, contrast: 0.12, cap: 'butt', join: 'bevel',
-      widthScale: 0.72, xHeightScale: 1.42, spacing: -1, weightScale: 1.28,
-    },
-    'Courier Prime (Monospace)': {
-      archetype: 'serif', serif: true, serifStyle: 'rounded-slab', contrast: 0, cap: 'round', join: 'round',
-      monospace: true, serifLen: 10.5, serifThick: 0.82, xHeightScale: 1.2, widthScale: 1.0, weightScale: 0.78,
-    },
-    'JetBrains / Code Mono': {
-      archetype: 'grotesque', serif: false, contrast: 0, cap: 'butt', join: 'round',
-      monospace: true, zeroStyle: 'slashed', iCapStyle: 'barred', lStyle: 'tailed', xHeightScale: 1.26, widthScale: 0.96, weightScale: 0.88,
-    },
-    'Rockwell (Geometric Slab)': {
-      archetype: 'geometric', serif: true, serifStyle: 'slab', contrast: 0.05, cap: 'butt', join: 'bevel',
-      serifLen: 10, serifThick: 0.95, aStyle: 'double', widthScale: 1.02, xHeightScale: 1.18, spacing: 1, weightScale: 0.98,
-    },
-    'Pacifico (Brush Script)': {
-      scriptMode: 'casual', contrast: 0.42, stressAngle: -18, slant: 14, cap: 'round', join: 'round',
-      widthScale: 0.98, spacing: 0, weightScale: 0.96,
-    },
-    'Great Vibes (Calligraphy)': {
-      scriptMode: 'formal', contrast: 0.76, stressAngle: -26, slant: 22, cap: 'round', join: 'round',
-      widthScale: 0.96, spacing: 0, weightScale: 0.88,
-    },
-    'Caveat (Handwritten)': {
-      scriptMode: 'casual', contrast: 0.2, stressAngle: -10, slant: 8, cap: 'round', join: 'round',
-      widthScale: 0.94, spacing: 2, weightScale: 0.78,
-    },
-    'Unifraktur (Blackletter)': {
-      archetype: 'blackletter', serif: true, serifStyle: 'diamond', contrast: 0.72, stressAngle: 38,
-      cap: 'butt', join: 'bevel', widthScale: 0.9, xHeightScale: 1.22, spacing: 1, weightScale: 1.08,
-    },
-    'Stardos (Military Stencil)': {
-      archetype: 'grotesque', stencil: true, serif: false, contrast: 0.25, cap: 'butt', join: 'bevel',
-      widthScale: 1.02, xHeightScale: 1.25, spacing: 2, weightScale: 1.2,
-    },
-    'Limelight (Art Deco)': {
-      archetype: 'geometric', serif: false, contrast: 0.68, crossbarShift: 9, cap: 'butt', join: 'bevel',
-      aStyle: 'single', mStyle: 'splayed', widthScale: 1.12, xHeightScale: 1.1, spacing: 4, weightScale: 1.05,
-    },
-    'Playbill (Western Slab)': {
-      archetype: 'serif', serif: true, serifStyle: 'slab', reverseContrast: true, contrast: 0.62,
-      cap: 'butt', join: 'bevel', serifLen: 11, serifThick: 1.15, widthScale: 0.88, xHeightScale: 1.24, spacing: 2, weightScale: 1.1,
-    },
+  ];
+
+  const flattenGroups = (groups) => {
+    const out = {};
+    for (const g of groups) Object.assign(out, g.presets);
+    return out;
+  };
+  const ICON_PRESETS = flattenGroups(ICON_PRESET_GROUPS);
+  const TYPE_PRESETS = flattenGroups(TYPE_PRESET_GROUPS);
+
+  const LEGACY_PRESET_ALIASES = {
+    'Default (Classic Regular)': 'FA Classic Regular',
+    'FontAwesome Solid': 'FA Classic Solid',
+    'FontAwesome Light': 'FA Classic Light',
+    'FontAwesome Thin': 'FA Classic Thin',
+    'FontAwesome Sharp Solid': 'FA Sharp Solid',
+    'FontAwesome Sharp Regular': 'FA Sharp Regular',
+    'FontAwesome Sharp Light': 'FA Sharp Light',
+    'FontAwesome Sharp Thin': 'FA Sharp Thin',
+    'Playfair Display / Didot': 'Playfair Display',
+    'Helvetica / Arial': 'Helvetica Neue / Arial',
+    'Inter / Roboto': 'Inter',
+    'Futura / Montserrat': 'Futura',
+    'Gill / Humanist Sans': 'Gill Sans / Optima',
+    'Nunito / Varela Rounded': 'Nunito / Quicksand (Rounded)',
+    'JetBrains / Code Mono': 'JetBrains / Fira Code',
   };
 
   const PRESET_REF_FONTS = {
     'Times New Roman': '"Times New Roman", Times, serif',
     'Georgia': 'Georgia, serif',
     'Garamond (EB Garamond)': 'Garamond, "EB Garamond", Baskerville, serif',
-    'Playfair Display / Didot': 'Didot, "Playfair Display", Bodoni MT, serif',
     'Baskerville': 'Baskerville, "Libre Baskerville", Georgia, serif',
-    'Cinzel (Roman Inscriptional)': 'Trajan Pro, Cinzel, Copperplate, serif',
-    'Helvetica / Arial': '"Helvetica Neue", Helvetica, Arial, sans-serif',
-    'Inter / Roboto': 'Inter, Roboto, -apple-system, sans-serif',
-    'Futura / Montserrat': 'Futura, Montserrat, "Century Gothic", sans-serif',
-    'Gill / Humanist Sans': '"Gill Sans", Optima, Calibri, sans-serif',
-    'Nunito / Varela Rounded': '"Arial Rounded MT Bold", Nunito, sans-serif',
-    'Bebas Neue / Impact': 'Impact, "Bebas Neue", "Arial Narrow", sans-serif',
+    'Caslon (Adobe Caslon)': '"Big Caslon", "Adobe Caslon Pro", Baskerville, serif',
+    'Palatino / Book Antiqua': '"Palatino Linotype", Palatino, "Book Antiqua", serif',
+    'Merriweather': 'Merriweather, Georgia, serif',
+    'Spectral / Lora': 'Spectral, Lora, Georgia, serif',
+    'Playfair Display': '"Playfair Display", Didot, serif',
+    'Bodoni / Didot': 'Didot, "Bodoni MT", "Bodoni 72", serif',
+    'Cormorant Garamond': '"Cormorant Garamond", Garamond, serif',
+    'Cinzel (Roman Inscriptional)': '"Trajan Pro", Cinzel, Copperplate, serif',
+    'Helvetica Neue / Arial': '"Helvetica Neue", Helvetica, Arial, sans-serif',
+    'Inter': 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+    'Roboto': 'Roboto, "Helvetica Neue", Arial, sans-serif',
+    'Open Sans / Noto Sans': '"Open Sans", "Noto Sans", Segoe UI, sans-serif',
+    'Franklin / News Gothic': '"Franklin Gothic Medium", "News Gothic MT", Arial, sans-serif',
+    'Verdana / Tahoma': 'Verdana, Tahoma, Geneva, sans-serif',
+    'Futura': 'Futura, "Century Gothic", sans-serif',
+    'Montserrat / Gotham': 'Montserrat, Avenir, "Gotham", sans-serif',
+    'Poppins / Century Gothic': 'Poppins, "Century Gothic", Avenir, sans-serif',
+    'Gill Sans / Optima': '"Gill Sans", Optima, Calibri, sans-serif',
+    'Trebuchet / Fira Sans': '"Trebuchet MS", "Fira Sans", sans-serif',
+    'Nunito / Quicksand (Rounded)': '"Arial Rounded MT Bold", Nunito, Quicksand, sans-serif',
     'Courier Prime (Monospace)': '"Courier New", Courier, monospace',
-    'JetBrains / Code Mono': '"SF Mono", Menlo, Consolas, monospace',
+    'JetBrains / Fira Code': '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, monospace',
+    'IBM Plex Mono': '"IBM Plex Mono", Menlo, Consolas, monospace',
+    'Space Mono': '"Space Mono", "Andale Mono", monospace',
     'Rockwell (Geometric Slab)': 'Rockwell, "Courier Bold", slab-serif, serif',
+    'Clarendon / Sentinel': 'Clarendon, Superclarendon, Georgia, serif',
+    'Roboto Slab / Zilla Slab': '"Roboto Slab", Rockwell, Georgia, serif',
     'Pacifico (Brush Script)': '"Brush Script MT", Pacifico, cursive',
     'Great Vibes (Calligraphy)': '"Snell Roundhand", "Apple Chancery", cursive',
-    'Caveat (Handwritten)': '"Bradley Hand", Chalkboard SE, cursive',
+    'Dancing Script': '"Dancing Script", "Brush Script MT", cursive',
+    'Caveat (Handwritten)': '"Bradley Hand", "Chalkboard SE", cursive',
+    'Architects Daughter (Drafting)': '"Chalkboard SE", "Comic Sans MS", sans-serif',
+    'Bebas Neue / Impact': 'Impact, "Bebas Neue", "Arial Narrow", sans-serif',
+    'Oswald / Anton (Condensed)': '"Arial Narrow", Impact, sans-serif',
   };
 
   const SCRIPTS_META = [
@@ -218,7 +433,14 @@
 
   let state = {
     tab: 'icons', family: 'Iris', designer: '', license: 'SIL Open Font License 1.1', theme: 'auto',
-    icon: { style: {}, sel: 'github', cat: '', preset: 'Default (Classic Regular)' },
+    customPresets: { icons: {}, type: {} },
+    icon: {
+      style: Object.assign({}, ICON_PRESETS['FA Classic Regular']),
+      sel: 'cat',
+      cat: '',
+      preset: 'FA Classic Regular',
+      overrides: {},
+    },
     type: {
       style: Object.assign({}, TYPE_PRESETS['Times New Roman']),
       preset: 'Times New Roman',
@@ -235,12 +457,25 @@
     },
   };
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if (s.icon) state.icon = Object.assign(state.icon, s.icon);
-    if (s.type) state.type = Object.assign(state.type, s.type);
+    const rawSaved = localStorage.getItem(KEY) || localStorage.getItem(LEGACY_KEY) || '{}';
+    const s = JSON.parse(rawSaved);
+    if (s.customPresets) {
+      state.customPresets.icons = Object.assign({}, s.customPresets.icons || {});
+      state.customPresets.type = Object.assign({}, s.customPresets.type || {});
+    }
+    if (s.icon) {
+      state.icon = Object.assign(state.icon, s.icon);
+      if (LEGACY_PRESET_ALIASES[state.icon.preset]) state.icon.preset = LEGACY_PRESET_ALIASES[state.icon.preset];
+      if (!state.icon.overrides) state.icon.overrides = {};
+    }
+    if (s.type) {
+      state.type = Object.assign(state.type, s.type);
+      if (LEGACY_PRESET_ALIASES[state.type.preset]) state.type.preset = LEGACY_PRESET_ALIASES[state.type.preset];
+    }
     ['tab', 'family', 'designer', 'license', 'theme'].forEach((k) => { if (s[k] !== undefined) state[k] = s[k]; });
   } catch (e) {}
 
+  let presetToastMsg = '';
   const T = () => state[state.tab === 'icons' ? 'icon' : 'type'];
   function getEffectiveTheme() {
     const t = state.theme || 'auto';
@@ -252,7 +487,9 @@
     return getEffectiveTheme() === 'dark' ? '#e5e7eb' : '#111827';
   }
   const iconStyle = () => {
-    const st = C.withDefaults(state.icon.style);
+    const st = C.withDefaults(Object.assign({}, state.icon.style, {
+      iconOverrides: state.icon.overrides || {},
+    }));
     if (!state.icon.style.color) st.color = defaultInkColor();
     return st;
   };
@@ -271,6 +508,130 @@
     }));
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const escHtml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  // ---------- Preset Save / Export .json / Import .json ----------
+  function allPresetsForKind(kind) {
+    const builtin = kind === 'icons' ? ICON_PRESETS : TYPE_PRESETS;
+    const custom = (state.customPresets && state.customPresets[kind]) || {};
+    const customStyles = {};
+    for (const [name, entry] of Object.entries(custom)) {
+      customStyles[name] = entry && entry.style ? entry.style : entry;
+    }
+    return Object.assign({}, customStyles, builtin);
+  }
+
+  function applyNamedPreset(kind, name) {
+    const customMap = (state.customPresets && state.customPresets[kind]) || {};
+    const builtinMap = kind === 'icons' ? ICON_PRESETS : TYPE_PRESETS;
+    if (customMap[name]) {
+      const entry = customMap[name];
+      const stObj = entry && entry.style ? entry.style : entry;
+      if (kind === 'icons') {
+        state.icon.preset = name;
+        state.icon.style = Object.assign({}, stObj);
+        if (entry && entry.overrides) state.icon.overrides = JSON.parse(JSON.stringify(entry.overrides));
+      } else {
+        state.type.preset = name;
+        state.type.style = Object.assign({}, stObj);
+        if (entry && entry.overrides) state.type.glyphOverrides = JSON.parse(JSON.stringify(entry.overrides));
+        if (entry && entry.enabledScripts) state.type.enabledScripts = Object.assign({}, entry.enabledScripts);
+        if (entry && Array.isArray(entry.exportWeights)) state.type.exportWeights = entry.exportWeights.slice();
+        if (entry && typeof entry.exportItalics === 'boolean') state.type.exportItalics = entry.exportItalics;
+      }
+      if (entry && entry.family) state.family = entry.family;
+    } else if (builtinMap[name]) {
+      if (kind === 'icons') {
+        state.icon.preset = name;
+        state.icon.style = Object.assign({}, builtinMap[name]);
+      } else {
+        state.type.preset = name;
+        state.type.style = Object.assign({}, builtinMap[name]);
+      }
+    }
+  }
+
+  function buildCurrentPresetPayload(kind, customName) {
+    const isIc = kind === 'icons';
+    const name = (customName || (isIc ? state.icon.preset : state.type.preset) || 'Custom Preset').trim();
+    if (isIc) {
+      return {
+        irisPresetVersion: 1,
+        kind: 'icons',
+        name,
+        family: state.family || 'Iris',
+        style: Object.assign({}, state.icon.style),
+        overrides: Object.assign({}, state.icon.overrides || {}),
+        exportedAt: new Date().toISOString(),
+      };
+    }
+    return {
+      irisPresetVersion: 1,
+      kind: 'type',
+      name,
+      family: state.family || 'Iris',
+      style: Object.assign({}, state.type.style),
+      overrides: Object.assign({}, state.type.glyphOverrides || {}),
+      enabledScripts: Object.assign({}, state.type.enabledScripts || {}),
+      exportWeights: (state.type.exportWeights || [400, 700]).slice(),
+      exportItalics: Boolean(state.type.exportItalics),
+      exportedAt: new Date().toISOString(),
+    };
+  }
+
+  function importPresetObject(data, fallbackName) {
+    if (!data || typeof data !== 'object') throw new Error('Invalid JSON preset object.');
+    // Support preset pack: { irisPresetPack: 1, icons: {...}, type: {...} } or array of presets
+    if (Array.isArray(data)) {
+      let last = null;
+      for (const item of data) last = importPresetObject(item, fallbackName);
+      return last;
+    }
+    if (data.irisPresetPack && (data.icons || data.type)) {
+      let count = 0;
+      for (const k of ['icons', 'type']) {
+        if (data[k] && typeof data[k] === 'object') {
+          for (const [nm, val] of Object.entries(data[k])) {
+            state.customPresets[k][nm] = val && val.style ? val : { style: val };
+            count++;
+          }
+        }
+      }
+      save();
+      return { kind: state.tab, name: `${count} presets` };
+    }
+    // Detect kind ('icons' vs 'type') for both v1 presets and legacy zip style.json files
+    let kind = data.kind === 'icons' || data.kind === 'type' ? data.kind : '';
+    const styleObj = (data.style && typeof data.style === 'object') ? data.style : data;
+    if (!kind) {
+      const isTypeLike = Boolean(
+        data.glyphOverrides || data.enabledScripts || data.exportWeights ||
+        styleObj.archetype || styleObj.serif !== undefined || styleObj.scriptMode || styleObj.xHeightScale !== undefined
+      );
+      kind = isTypeLike ? 'type' : 'icons';
+    }
+    const baseName = String(data.name || data.preset || fallbackName || (kind === 'icons' ? 'Imported Icon Preset' : 'Imported Font Preset')).trim();
+    const ov = data.overrides || data.glyphOverrides || data.iconOverrides || {};
+    const entry = {
+      irisPresetVersion: 1,
+      kind,
+      name: baseName,
+      family: data.family || state.family,
+      style: Object.assign({}, styleObj),
+      overrides: Object.assign({}, ov),
+    };
+    if (kind === 'type') {
+      if (data.enabledScripts) entry.enabledScripts = Object.assign({}, data.enabledScripts);
+      if (Array.isArray(data.exportWeights)) entry.exportWeights = data.exportWeights.slice();
+      if (typeof data.exportItalics === 'boolean') entry.exportItalics = data.exportItalics;
+    }
+    if (!state.customPresets) state.customPresets = { icons: {}, type: {} };
+    if (!state.customPresets[kind]) state.customPresets[kind] = {};
+    state.customPresets[kind][baseName] = entry;
+    applyNamedPreset(kind, baseName);
+    save();
+    return { kind, name: baseName };
+  }
 
   // ---------- controls ----------
   function control(def, st) {
@@ -286,14 +647,44 @@
 
   function renderControls() {
     const isIcons = state.tab === 'icons';
+    const kind = isIcons ? 'icons' : 'type';
     const st = isIcons ? iconStyle() : C.withDefaults(state.type.style);
-    const presets = isIcons ? ICON_PRESETS : TYPE_PRESETS;
-    const currPreset = T().preset || Object.keys(presets)[0];
-    const groups = isIcons
-      ? [['Shape (Standard Icons)', ICON_SHAPE], ['Badge (All & Brands)', BADGE], ['Shadow', SHADOW]]
+    const groupsList = isIcons ? ICON_PRESET_GROUPS : TYPE_PRESET_GROUPS;
+    const builtinMap = isIcons ? ICON_PRESETS : TYPE_PRESETS;
+    const customMap = (state.customPresets && state.customPresets[kind]) || {};
+    const customNames = Object.keys(customMap);
+    const totalCount = Object.keys(builtinMap).length + customNames.length;
+    const currPreset = T().preset || Object.keys(builtinMap)[0];
+    const isCustomSel = Boolean(customMap[currPreset]);
+
+    let optHtml = '';
+    if (customNames.length) {
+      optHtml += `<optgroup label="★ My Custom Presets (${customNames.length})">${customNames.map((p) => `<option value="${escHtml(p)}"${p === currPreset ? ' selected' : ''}>★ ${escHtml(p)}</option>`).join('')}</optgroup>`;
+    }
+    for (const grp of groupsList) {
+      const pNames = Object.keys(grp.presets);
+      optHtml += `<optgroup label="${escHtml(grp.label)}">${pNames.map((p) => `<option value="${escHtml(p)}"${p === currPreset ? ' selected' : ''}>${escHtml(p)}</option>`).join('')}</optgroup>`;
+    }
+
+    const controlGroups = isIcons
+      ? [['Shape (Standard Icons)', ICON_SHAPE], ['Body & Elements', ICON_PARTS], ['Badge (All & Brands)', BADGE], ['Shadow', SHADOW]]
       : [['Proportions & Pen', TYPE_PROPORTIONS], ['Serifs & Terminals', TYPE_SERIFS], ['Styles & Alternates', TYPE_FEATURES]];
 
-    let html = `<fieldset><legend>${isIcons ? 'Preset' : 'Font preset (22 styles)'}</legend><div class="row" style="grid-template-columns:1fr auto"><select id="preset">${Object.keys(presets).map((p) => `<option${p === currPreset ? ' selected' : ''}>${p}</option>`).join('')}</select><button class="b" id="reset">Reset</button></div></fieldset>`;
+    let html = `<fieldset><legend>${isIcons ? `Icon Presets (${totalCount})` : `Font Presets (${totalCount} styles)`}</legend>
+      <div class="row" style="grid-template-columns:1fr auto"><select id="preset">${optHtml}</select><button class="b" id="reset" title="Reset to preset defaults">Reset</button></div>
+      <div class="preset-bar">
+        <button class="b xs" id="preset-save-btn" title="Save current settings as a reusable custom preset">+ Save</button>
+        <button class="b xs" id="preset-export-btn" title="Download current preset settings as JSON">Export .json</button>
+        <button class="b xs" id="preset-import-btn" title="Load a saved .json preset file">Import .json</button>
+        ${isCustomSel ? `<button class="b xs" id="preset-del-btn" title="Delete this custom preset">Delete</button>` : ''}
+        <input type="file" id="preset-file-in" accept=".json,application/json" hidden>
+      </div>
+      <div class="save-box" id="save-preset-box" hidden>
+        <input type="text" id="preset-name-in" placeholder="Custom preset name…" value="${escHtml(isCustomSel ? currPreset : currPreset + ' Custom')}">
+        <button class="b xs p" id="preset-save-ok">Save</button>
+      </div>
+      ${presetToastMsg ? `<div class="toast" id="preset-toast">${escHtml(presetToastMsg)}</div>` : ''}
+    </fieldset>`;
 
     if (!isIcons) {
       html += `<fieldset><legend>Preview Weight &amp; Italic</legend>
@@ -305,21 +696,80 @@
       </div><p class="msg">Unchecked scripts are excluded from preview &amp; exported fonts.</p></fieldset>`;
     }
 
-    html += groups.map(([n, defs]) => `<fieldset><legend>${n}</legend>${defs.map((d) => control(d, st)).join('')}</fieldset>`).join('');
+    html += controlGroups.map(([n, defs]) => `<fieldset><legend>${n}</legend>${defs.map((d) => control(d, st)).join('')}</fieldset>`).join('');
     $('#controls').innerHTML = html;
 
     $('#preset').onchange = (e) => {
-      const p = e.target.value;
-      T().preset = p;
-      T().style = Object.assign({}, presets[p]);
+      presetToastMsg = '';
+      applyNamedPreset(kind, e.target.value);
       renderAll();
     };
     $('#reset').onclick = () => {
-      const first = Object.keys(presets)[0];
-      T().preset = first;
-      T().style = Object.assign({}, presets[first]);
+      presetToastMsg = '';
+      const allMap = allPresetsForKind(kind);
+      const target = allMap[currPreset] ? currPreset : Object.keys(builtinMap)[0];
+      applyNamedPreset(kind, target);
       renderAll();
     };
+
+    // Save / Export / Import handlers
+    const saveBox = $('#save-preset-box');
+    const nameIn = $('#preset-name-in');
+    $('#preset-save-btn').onclick = () => {
+      saveBox.hidden = !saveBox.hidden;
+      if (!saveBox.hidden && nameIn) { nameIn.focus(); nameIn.select(); }
+    };
+    const commitSavePreset = () => {
+      const nm = (nameIn.value || '').trim();
+      if (!nm) return;
+      const payload = buildCurrentPresetPayload(kind, nm);
+      state.customPresets[kind][nm] = payload;
+      T().preset = nm;
+      presetToastMsg = `Saved "${nm}"`;
+      save();
+      renderAll();
+    };
+    $('#preset-save-ok').onclick = commitSavePreset;
+    nameIn.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); commitSavePreset(); } };
+
+    $('#preset-export-btn').onclick = () => {
+      const payload = buildCurrentPresetPayload(kind, T().preset);
+      const fname = `${X.slug(payload.name)}-${isIcons ? 'icon' : 'font'}-preset.json`;
+      X.download(fname, JSON.stringify(payload, null, 2), 'application/json');
+      presetToastMsg = `Exported ${fname}`;
+      renderControls();
+    };
+
+    const fileIn = $('#preset-file-in');
+    $('#preset-import-btn').onclick = () => fileIn.click();
+    fileIn.onchange = async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const fallback = file.name.replace(/\.json$/i, '').replace(/-(icon|font)-preset$/i, '');
+        const res = importPresetObject(parsed, fallback);
+        presetToastMsg = `Imported "${res.name}"`;
+        if (res.kind && res.kind !== state.tab) setTab(res.kind);
+        else renderAll();
+      } catch (err) {
+        alert('Could not import preset JSON: ' + err.message);
+      }
+      fileIn.value = '';
+    };
+
+    if ($('#preset-del-btn')) {
+      $('#preset-del-btn').onclick = () => {
+        delete state.customPresets[kind][currPreset];
+        const fallback = Object.keys(builtinMap)[0];
+        applyNamedPreset(kind, fallback);
+        presetToastMsg = `Deleted "${currPreset}"`;
+        save();
+        renderAll();
+      };
+    }
+
     if (!isIcons) {
       $('#pw').onchange = (e) => { state.type.previewWeight = +e.target.value; refresh(); };
       $('#pit').onchange = (e) => { state.type.previewItalic = e.target.checked; refresh(); };
@@ -335,7 +785,7 @@
         };
       });
     }
-    for (const defs of groups.map((g) => g[1])) for (const d of defs) {
+    for (const defs of controlGroups.map((g) => g[1])) for (const d of defs) {
       const el = $('#c-' + d.k);
       if (!el) continue;
       el.oninput = el.onchange = () => {
@@ -384,6 +834,7 @@
     cart: ['cart-shopping', 'bag-shopping', 'basket-shopping', 'shopify', 'amazon'],
     location: ['location-dot', 'map', 'compass', 'pin', 'gps'],
     check: ['check', 'check-double', 'circle-check', 'clipboard-check', 'shield-check'],
+    animal: ['cat', 'dog', 'octopus', 'fish', 'horse', 'dragon', 'owl', 'fox', 'wolf', 'lion', 'bear'],
   };
 
   function renderCatBar() {
@@ -392,7 +843,6 @@
     const cat = state.icon.cat || '';
     const allCount = Object.keys(ICONS).length;
     let html = `<button class="cat-pill${!cat ? ' on' : ''}" data-cat="">All <span class="cnt">${allCount}</span></button>`;
-    // Put Brands near front for quick discovery
     const orderedCats = CATS.includes('Brands') ? ['Brands'].concat(CATS.filter((c) => c !== 'Brands')) : CATS;
     for (const c of orderedCats) {
       let count = 0;
@@ -412,7 +862,19 @@
   };
 
   // ---------- icon grid ----------
-  const iconSvg = (name, size) => C.composeSvg(C.iconPolys(ICONS[name], iconStyle()), iconStyle(), { size });
+  const hasIconOv = (n) => {
+    const o = state.icon.overrides && state.icon.overrides[n];
+    if (!o) return false;
+    return Boolean(
+      (o.hiddenParts && Object.keys(o.hiddenParts).some((k) => o.hiddenParts[k])) ||
+      (o.partModes && Object.keys(o.partModes).some((k) => o.partModes[k] && o.partModes[k] !== 'auto')) ||
+      (typeof o.bodyScale === 'number' && Math.abs(o.bodyScale - 1) > 0.01)
+    );
+  };
+  const iconSvg = (name, size) => {
+    const st = iconStyle();
+    return C.composeSvg(C.iconPolys(ICONS[name], st, name), st, { size });
+  };
   let io = null;
   const visible = new Set();
   function paintCell(el) { el.firstElementChild.innerHTML = iconSvg(el.dataset.n); el.dataset.p = state.rev; }
@@ -444,7 +906,7 @@
       io = new IntersectionObserver((es) => es.forEach((e) => {
         if (e.isIntersecting) { visible.add(e.target); if (e.target.dataset.p != state.rev) paintCell(e.target); } else visible.delete(e.target);
       }), { rootMargin: '300px' });
-      $('#icon-grid').innerHTML = names.map((n) => `<button class="cell${n === state.icon.sel ? ' sel' : ''}" data-n="${n}" title="${ICONS[n].l}"><div class="ic"></div><span>${n}</span></button>`).join('') || '<p class="msg">No icons match.</p>';
+      $('#icon-grid').innerHTML = names.map((n) => `<button class="cell${n === state.icon.sel ? ' sel' : ''}${hasIconOv(n) ? ' edited' : ''}" data-n="${n}" title="${escHtml(ICONS[n].l)}"><div class="ic"></div><span>${n}</span></button>`).join('') || '<p class="msg">No icons match.</p>';
       const cells = $('#icon-grid').querySelectorAll('.cell');
       cells.forEach((c, idx) => {
         io.observe(c);
@@ -453,7 +915,11 @@
     } else {
       visible.forEach((c) => paintCell(c));
     }
-    $('#icon-grid').querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', c.dataset.n === state.icon.sel));
+    $('#icon-grid').querySelectorAll('.cell').forEach((c) => {
+      const n = c.dataset.n;
+      c.classList.toggle('sel', n === state.icon.sel);
+      c.classList.toggle('edited', hasIconOv(n));
+    });
   }
   $('#icon-grid').onclick = (e) => { const b = e.target.closest('.cell'); if (b) { state.icon.sel = b.dataset.n; refresh(); } };
 
@@ -520,7 +986,7 @@
       const itCss = state.type.previewItalic ? 'italic' : 'normal';
       const esc = state.type.text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       prevEl.innerHTML = `<div class="cmp-box">
-        <div class="msg">System / Browser Reference (${state.type.preset}):</div>
+        <div class="msg">System / Browser Reference (${escHtml(state.type.preset)}):</div>
         <div class="cmp-ref" style="font-family:${refCss};font-weight:${state.type.previewWeight};font-style:${itCss}">${esc}</div>
         <div class="msg">Your Tweakable Iris Font:</div>
         ${textSvg()}
@@ -556,7 +1022,7 @@
 
       $('#glyph-grid').innerHTML = chars.map((ch) => {
         const hasOv = Boolean(ovMap[ch] && ((ovMap[ch].serifs && Object.keys(ovMap[ch].serifs).length) || (ovMap[ch].hiddenStrokes && Object.keys(ovMap[ch].hiddenStrokes).length) || ovMap[ch].variant));
-        const escCh = ch.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+        const escCh = escHtml(ch);
         return `<button class="cell${ch === state.type.selGlyph ? ' sel' : ''}${hasOv ? ' edited' : ''}" data-ch="${escCh}" title="Edit '${escCh}'"><div class="ic"></div><span>${escCh}</span></button>`;
       }).join('');
       const cells = $('#glyph-grid').querySelectorAll('.cell');
@@ -622,33 +1088,105 @@
     return state.type.glyphOverrides[ch];
   }
 
+  function ensureIconOv(n) {
+    if (!state.icon.overrides) state.icon.overrides = {};
+    if (!state.icon.overrides[n]) state.icon.overrides[n] = { hiddenParts: {}, partModes: {} };
+    return state.icon.overrides[n];
+  }
+
   function renderInspector() {
     const el = $('#inspector');
-    const meta = `<div class="row"><label>Font name</label><input type="text" id="fam" value="${state.family}"></div>`;
+    const meta = `<div class="row"><label>Font name</label><input type="text" id="fam" value="${escHtml(state.family)}"></div>`;
     if (state.tab === 'icons') {
       if (!ICONS[state.icon.sel]) state.icon.sel = Object.keys(ICONS)[0];
       const n = state.icon.sel;
       const ic = ICONS[n];
       const isBrand = C.isBrandIcon(ic);
+      const st = iconStyle();
+      const polyRes = C.iconPolys(ic, st, n);
+      const iov = (state.icon.overrides && state.icon.overrides[n]) || {};
+      const editedIconCount = Object.keys(state.icon.overrides || {}).filter(hasIconOv).length;
+
       const brandBanner = isBrand
         ? `<div class="brand-lock"><span class="swatch" style="background:${ic.hex || '#111'}"></span><div><b>1:1 Official Brand Locked</b><br>Logo geometry never distorts. Add a circle/rounded badge or toggle brand colors!</div></div>
            <div class="btns"><button class="b xs${state.icon.style.useBrandColor ? ' on' : ''}" id="btn-brand-col">${state.icon.style.useBrandColor ? '✓ Using Brand Color' : 'Use Official Brand Color (' + (ic.hex || '') + ')'}</button></div>`
         : '';
-      el.innerHTML = `<h3><span>${ic.l} <span class="msg">iris-${n}</span></span></h3>
+
+      let anatomyHtml = '';
+      if (!isBrand && polyRes.parts && polyRes.parts.length) {
+        const hasBodyPart = polyRes.parts.some((p) => p.id === 'body');
+        const curBodyScale = typeof iov.bodyScale === 'number' ? iov.bodyScale : (st.bodyScale || 1);
+        anatomyHtml = `<h4>Icon Elements (${polyRes.parts.length} part${polyRes.parts.length > 1 ? 's' : ''})</h4>
+          <div class="part-grid">${polyRes.parts.map((pm) => {
+            const on = !pm.hidden;
+            return `<div class="part-row">
+              <button class="chip${on ? ' on' : ''}" data-ipart="${pm.id}" style="text-align:left">${on ? '✓ ' : '+ '}${escHtml(pm.label)}</button>
+              <select data-ipmode="${pm.id}" title="Override style for ${escHtml(pm.label)}">
+                <option value="auto"${pm.mode === 'auto' ? ' selected' : ''}>Preset auto</option>
+                <option value="solid"${pm.mode === 'solid' ? ' selected' : ''}>Solid</option>
+                <option value="outline"${pm.mode === 'outline' ? ' selected' : ''}>Outline</option>
+                <option value="accent"${pm.mode === 'accent' ? ' selected' : ''}>Accent / Duotone</option>
+              </select>
+            </div>`;
+          }).join('')}</div>
+          ${hasBodyPart ? `<div class="row"><label for="ov-ibody">This body size</label><input id="ov-ibody" type="range" min="0.55" max="1.45" step="0.05" value="${curBodyScale}"></div>` : ''}
+          ${(hasIconOv(n) || editedIconCount > 0) ? `<div class="btns">${hasIconOv(n) ? `<button class="b xs" id="ov-ireset">Reset '${n}'</button>` : ''}${editedIconCount > 1 ? `<button class="b xs" id="ov-ireset-all">Reset all ${editedIconCount} custom icons</button>` : ''}</div>` : ''}`;
+      }
+
+      el.innerHTML = `<h3><span>${escHtml(ic.l)} <span class="msg">iris-${n}</span></span></h3>
         ${brandBanner}
-        <div class="big">${iconSvg(n, 0)}</div>
+        <div class="big">${C.composeSvg(polyRes, st)}</div>
+        ${anatomyHtml}
         <h4>Export this icon</h4><div class="btns"><button class="b p" data-a="svg">SVG</button><button class="b" data-a="png">PNG</button><button class="b" data-a="webp">WebP</button><button class="b" data-a="jpg">JPG</button><button class="b" data-a="copy">Copy SVG</button></div>
         <div class="row"><label>PNG size</label><input type="text" id="px" value="512"></div>
         <h4>Export whole set (${Object.keys(ICONS).length} icons)</h4>${meta}
         <div class="btns"><button class="b p" data-a="zip">Icon kit .zip</button><button class="b" data-a="font">Font .otf</button><button class="b" data-a="svgzip">SVGs .zip</button></div>
-        <p class="msg">Kit zip: font, <code>iris.css</code>, one-tag <code>iris-kit.js</code>, SVG sprite, per-icon SVGs &amp; demo page.</p>
+        <p class="msg">Kit zip: font, <code>iris.css</code>, one-tag <code>iris-kit.js</code>, SVG sprite, per-icon SVGs, <code>style.json</code> &amp; demo page.</p>
         <h4>Use it</h4><pre>&lt;link rel="stylesheet" href="iris.css"&gt;
 &lt;i class="iris iris-${n}"&gt;&lt;/i&gt;</pre>`;
+
       const bcBtn = $('#btn-brand-col');
       if (bcBtn) bcBtn.onclick = () => {
         state.icon.style.useBrandColor = !state.icon.style.useBrandColor;
         renderAll();
       };
+      el.querySelectorAll('[data-ipart]').forEach((btn) => {
+        btn.onclick = () => {
+          const pid = btn.dataset.ipart;
+          const o = ensureIconOv(n);
+          if (o.hiddenParts[pid]) delete o.hiddenParts[pid];
+          else o.hiddenParts[pid] = true;
+          refresh();
+        };
+      });
+      el.querySelectorAll('[data-ipmode]').forEach((sel) => {
+        sel.onchange = () => {
+          const pid = sel.dataset.ipmode;
+          const o = ensureIconOv(n);
+          if (sel.value === 'auto') delete o.partModes[pid];
+          else o.partModes[pid] = sel.value;
+          refresh();
+        };
+      });
+      if ($('#ov-ibody')) {
+        $('#ov-ibody').oninput = $('#ov-ibody').onchange = (ev) => {
+          const o = ensureIconOv(n);
+          o.bodyScale = parseFloat(ev.target.value);
+          refresh();
+        };
+      }
+      if ($('#ov-ireset')) {
+        $('#ov-ireset').onclick = () => {
+          if (state.icon.overrides) delete state.icon.overrides[n];
+          refresh();
+        };
+      }
+      if ($('#ov-ireset-all')) {
+        $('#ov-ireset-all').onclick = () => {
+          state.icon.overrides = {};
+          refresh();
+        };
+      }
     } else {
       const active = activeGlyphMap();
       let ch = state.type.selGlyph || 'A';
@@ -669,7 +1207,7 @@
 
       const anchorChips = wb.anchors.length
         ? `<h4>Letter Serifs &amp; Terminals (click dot or chip)</h4><div class="btns">${wb.anchors.map((a) => `<button class="chip${a.active ? ' on' : ''}" data-aid="${a.id}">${a.active ? '✓ ' : '+ '}${a.label}</button>`).join('')}</div>`
-        : `<p class="msg">No serif/ball anchors on '${ch}' in current mode.</p>`;
+        : `<p class="msg">No serif/ball anchors on '${escHtml(ch)}' in current mode.</p>`;
 
       const strokeChips = wb.strokeCount > 1
         ? `<h4>Letter Strokes</h4><div class="btns">${Array.from({ length: wb.strokeCount }, (_, i) => {
@@ -681,7 +1219,7 @@
       const wSel = state.type.exportWeights && state.type.exportWeights.length ? state.type.exportWeights : [400, 700];
       const fileCount = wSel.length * (state.type.exportItalics ? 2 : 1);
 
-      el.innerHTML = `<h3><span>Letter Workbench: <code>${ch}</code></span><button class="b xs" id="ov-reset">Reset '${ch}'</button></h3>
+      el.innerHTML = `<h3><span>Letter Workbench: <code>${escHtml(ch)}</code></span><button class="b xs" id="ov-reset">Reset '${escHtml(ch)}'</button></h3>
         <div class="big" id="wb-box">${wb.svg}</div>
         ${altHtml}
         ${anchorChips}
@@ -689,8 +1227,8 @@
         ${totalEdited ? `<div class="btns"><button class="b xs" id="ov-reset-all">Reset all ${totalEdited} custom letters</button></div>` : ''}
         <h4>Font Family Export (${Object.keys(active).length} glyphs)</h4>
         ${meta}
-        <div class="row"><label>Designer</label><input type="text" id="designer" value="${state.designer}" placeholder="You"></div>
-        <div class="row"><label>License</label><input type="text" id="license" value="${state.license}"></div>
+        <div class="row"><label>Designer</label><input type="text" id="designer" value="${escHtml(state.designer)}" placeholder="You"></div>
+        <div class="row"><label>License</label><input type="text" id="license" value="${escHtml(state.license)}"></div>
         <h4>Weights &amp; Italics (${fileCount} .otf files)</h4>
         <div class="btns tight" style="margin-bottom:6px">
           <button class="b xs" data-wpreset="400,700">Regular + Bold</button>
@@ -703,7 +1241,6 @@
         <h4>Export specimen image</h4>
         <div class="btns"><button class="b" data-a="tsvg">SVG</button><button class="b" data-a="tpng">PNG</button></div>`;
 
-      // Wire interactive serif anchor toggles (both SVG circles & chips!)
       const toggleAnchor = (aid) => {
         const target = wb.anchors.find((a) => a.id === aid);
         if (!target) return;
@@ -791,7 +1328,7 @@
       zip.file('iris-kit.js', X.kitJs(css, buf, fam));
       zip.file('iris-sprite.svg', X.iconSprite(ICONS, st));
       zip.file('demo.html', X.demoHtml('icons', fam, map.map((m) => m.name)));
-      zip.file('style.json', JSON.stringify(state.icon.style, null, 2));
+      zip.file('style.json', JSON.stringify(buildCurrentPresetPayload('icons', state.icon.preset), null, 2));
       for (const name of Object.keys(ICONS)) zip.file(`svg/${name}.svg`, iconSvg(name, 0));
       return X.download(`${slug}-kit.zip`, await zip.generateAsync({ type: 'blob' }));
     }
@@ -826,14 +1363,7 @@
     zip.file(`${slug}.css`, X.typeCss(fam, slug, family));
     zip.file(`${slug}-kit.js`, X.typeKitJs(fam, slug, family));
     zip.file('demo.html', X.demoHtml('type', fam, family));
-    zip.file('style.json', JSON.stringify({
-      preset: state.type.preset,
-      style: state.type.style,
-      enabledScripts: state.type.enabledScripts,
-      exportWeights: state.type.exportWeights,
-      exportItalics: state.type.exportItalics,
-      glyphOverrides: state.type.glyphOverrides,
-    }, null, 2));
+    zip.file('style.json', JSON.stringify(buildCurrentPresetPayload('type', state.type.preset), null, 2));
     return X.download(`${slug}-family.zip`, await zip.generateAsync({ type: 'blob' }));
   }
 
@@ -852,6 +1382,7 @@
   function renderAll() { renderControls(); refresh(); }
   function setTab(t) {
     state.tab = t;
+    presetToastMsg = '';
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     $('#view-icons').hidden = t !== 'icons';
     $('#view-type').hidden = t !== 'type';

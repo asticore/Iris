@@ -51,7 +51,39 @@ assert.strictEqual(ghDefault.svgD, ghExtreme.svgD, 'Brand svgD is 100% locked ag
 const ghBadged = C.composeSvg(ghExtreme, { badge: 'circle', badgeColor: '#181717', color: '#ffffff' });
 assert(ghBadged.includes('<circle') && ghBadged.includes('clipPath'), 'Brand still accepts circle badge');
 
-// 5. Full icon font build smoke test
+// 5. Multi-part Icon Anatomy, FA Parity, Miter Joins, Duotone & Stroke Dash tests
+const chevDown = window.IRIS_ICONS['chevron-down'];
+const chevRight = window.IRIS_ICONS['chevron-right'];
+const arrowUp = window.IRIS_ICONS['arrow-up'];
+const catIcon = window.IRIS_ICONS['cat'];
+const octoIcon = window.IRIS_ICONS['octopus'];
+assert(chevDown && chevRight && arrowUp && catIcon && octoIcon, 'core test icons exist');
+
+const sharpChev = C.iconPolys(chevDown, { fillMode: 'outline', weight: 7.5, cap: 'square', join: 'miter' }, 'chevron-down');
+const bevelChev = C.iconPolys(chevDown, { fillMode: 'outline', weight: 7.5, cap: 'square', join: 'bevel' }, 'chevron-down');
+const maxY = (polys) => Math.max(...polys.flatMap((p) => p.map((pt) => pt[1])));
+assert(maxY(sharpChev.polys) > maxY(bevelChev.polys) + 1.0, 'miter join produces sharper pointed chevron tip than bevel');
+
+const arrowDuo = C.iconPolys(arrowUp, { fillMode: 'solid', weight: 10, partStyle: 'two-color', color: '#111827', secondaryColor: '#38bdf8' }, 'arrow-up');
+assert(arrowDuo.polys.length > 0 && arrowDuo.secPolys.length > 0, 'arrow-up splits head and shaft across primary and secondary layers');
+const arrowDuoSvg = C.composeSvg(arrowDuo, { partStyle: 'two-color', color: '#111827', secondaryColor: '#38bdf8', secondaryOpacity: 0.9 });
+assert(arrowDuoSvg.includes('#38bdf8') && arrowDuoSvg.includes('#111827'), 'composeSvg renders both two-color layers');
+
+const octoStubby = C.iconPolys(octoIcon, { fillMode: 'outline', weight: 7.5, bodyScale: 0.65 }, 'octopus');
+const octoTall = C.iconPolys(octoIcon, { fillMode: 'outline', weight: 7.5, bodyScale: 1.3 }, 'octopus');
+assert(octoStubby.parts.some((p) => p.id === 'head') && octoStubby.parts.some((p) => p.id === 'body'), 'octopus exposes head and body parts');
+assert(maxY(octoTall.polys) > maxY(octoStubby.polys) + 8, 'bodyScale lengthens octopus tentacles while anchored to head');
+
+const catSolid = C.iconPolys(catIcon, { fillMode: 'solid', weight: 10 }, 'cat');
+const catReg = C.iconPolys(catIcon, { fillMode: 'outline', weight: 7.5 }, 'cat');
+assert(catSolid.svgD && catSolid.svgD.length > 50, 'cat uses exact Bezier svgD in FA Classic Solid');
+assert(!catReg.svgD && catReg.polys.length >= 3, 'cat converts cleanly to outlined contours in FA Regular');
+
+const dashedArrow = C.iconPolys(arrowUp, { fillMode: 'outline', weight: 4.5, strokeDash: 'dashed' }, 'arrow-up');
+const solidArrow = C.iconPolys(arrowUp, { fillMode: 'outline', weight: 4.5, strokeDash: 'solid' }, 'arrow-up');
+assert(dashedArrow.polys.length > solidArrow.polys.length, 'dashed stroke splits polylines into multiple dash segments');
+
+// 6. Full icon font build smoke test
 const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));
 const ib = opentype.parse(font.toArrayBuffer());
 assert.strictEqual(map.length, Object.keys(window.IRIS_ICONS).length);

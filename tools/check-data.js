@@ -7,9 +7,10 @@ for (const f of process.argv.slice(2)) {
   catch (e) { console.error('PARSE FAIL', f, e.message); bad++; }
 }
 const num = (v) => typeof v === 'number' && isFinite(v);
+const isRole = (v) => typeof v === 'string' && /^@(head|body|detail)$/.test(v);
 function pts(arr, where) {
   for (const p of arr) {
-    if (p === 'z') continue;
+    if (p === 'z' || isRole(p)) continue;
     if (Array.isArray(p) && p[0] === 'arc') { if (p.length !== 7 || !p.slice(1).every(num)) { console.error('bad arc', where, JSON.stringify(p)); bad++; } continue; }
     if (!(Array.isArray(p) && p.length === 2 && p.every(num))) { console.error('bad pt', where, JSON.stringify(p)); bad++; }
   }
@@ -40,11 +41,12 @@ for (const [k, ic] of Object.entries(Object.assign({}, window.IRIS_ICONS || {}, 
   if (!/^[a-z0-9-]+$/.test(k) || !ic.l || !Array.isArray(ic.s) || !ic.s.length) { console.error('bad icon', k); bad++; continue; }
   for (const sh of ic.s) {
     const t = sh[0];
+    const clean = sh.filter((v, idx) => idx === 0 || !isRole(v));
     if (t === 's' || t === 'f') pts(sh.slice(1), 'icon ' + k);
-    else if (t === 'c') { if (sh.length !== 5 || !sh.slice(1).every(num)) { console.error('bad circle', k); bad++; } }
-    else if (t === 'r') { if (sh.length !== 6 || !sh.slice(1).every(num)) { console.error('bad rect', k); bad++; } }
-    else if (t === 'p') {
-      if (typeof sh[1] !== 'string' || !sh[1].trim() || (sh.length > 2 && !sh.slice(2).every(num))) {
+    else if (t === 'c') { if (clean.length !== 5 || !clean.slice(1).every(num)) { console.error('bad circle', k); bad++; } }
+    else if (t === 'r') { if (clean.length !== 6 || !clean.slice(1).every(num)) { console.error('bad rect', k); bad++; } }
+    else if (t === 'p' || t === 'sp') {
+      if (typeof clean[1] !== 'string' || !clean[1].trim() || (clean.length > 2 && !clean.slice(2).every(num))) {
         console.error('bad path', k); bad++;
       }
     } else { console.error('bad shape type', k, t); bad++; }

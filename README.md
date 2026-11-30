@@ -44,4 +44,4 @@ Then run `npm i && npm run check`.
 - `web/js/app.js` UI
 - `.github/workflows/pages.yml` GitHub Pages deploy (`web/`)
 
-MIT.
+MIT. Icon & brand vector sources include Font Awesome Free (CC BY 4.0), Lucide (ISC), Simple Icons (CC0), and Iris parametric silhouettes.

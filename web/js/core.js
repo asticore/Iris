@@ -18,12 +18,14 @@
   function expand(items) {
     const pts = [];
     let closed = false;
+    let part = '';
     const push = (x, y) => {
       const l = pts[pts.length - 1];
       if (!l || Math.abs(l[0] - x) > 0.01 || Math.abs(l[1] - y) > 0.01) pts.push([x, y]);
     };
     for (const it of items) {
       if (it === 'z') { closed = true; continue; }
+      if (typeof it === 'string' && it[0] === '@') { part = it.slice(1); continue; }
       if (it[0] === 'arc') {
         const [, cx, cy, rx, ry, a0, a1] = it;
         const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 6));
@@ -37,7 +39,153 @@
       const f = pts[0], l = pts[pts.length - 1];
       if (Math.abs(f[0] - l[0]) < 0.05 && Math.abs(f[1] - l[1]) < 0.05) { pts.pop(); closed = true; }
     }
-    return { pts, closed };
+    return { pts, closed, part };
+  }
+
+  // Ramer-Douglas-Peucker polyline simplification for geometric corner sharpness
+  function rdpOpen(pts, eps) {
+    if (pts.length <= 2) return pts.slice();
+    const a = pts[0], b = pts[pts.length - 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    let maxD = -1, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i];
+      let d;
+      if (len2 < 1e-6) d = Math.hypot(p[0] - a[0], p[1] - a[1]);
+      else {
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+        d = Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+      }
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (maxD > eps) {
+      const l = rdpOpen(pts.slice(0, idx + 1), eps);
+      const r = rdpOpen(pts.slice(idx), eps);
+      return l.slice(0, -1).concat(r);
+    }
+    return [a, b];
+  }
+
+  function simplifyPts(pts, closed, eps) {
+    if (eps <= 0.02 || pts.length < 4) return pts;
+    if (!closed) return rdpOpen(pts, eps);
+    // Split closed loop at two farthest points so closure stays symmetric
+    let i1 = 0, i2 = Math.floor(pts.length / 2), best = -1;
+    for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 12))) {
+      for (let j = i + 1; j < pts.length; j += Math.max(1, Math.floor(pts.length / 12))) {
+        const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+        if (d > best) { best = d; i1 = i; i2 = j; }
+      }
+    }
+    if (i1 > i2) { const t = i1; i1 = i2; i2 = t; }
+    const h1 = rdpOpen(pts.slice(i1, i2 + 1), eps);
+    const h2 = rdpOpen(pts.slice(i2).concat(pts.slice(0, i1 + 1)), eps);
+    const merged = h1.slice(0, -1).concat(h2.slice(0, -1));
+    return merged.length >= 3 ? merged : pts;
+  }
+
+  function polyPerim(pts, closed = true) {
+    let len = 0;
+    const n = pts.length;
+    const lim = closed ? n : n - 1;
+    for (let i = 0; i < lim; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      len += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    return len;
+  }
+
+  // Collapse short rounded corner fillets between straight edges into crisp mitered corners (FA Sharp!)
+  // Preserves true circles/ovals (like user head or lens) unless amount > 0.65 (Low-Poly mode).
+  function sharpenContours(pts, closed, amount) {
+    if (amount <= 0.02 || pts.length < 5) return pts;
+    let cur = pts;
+    if (closed && cur.length >= 6) {
+      const n = cur.length;
+      const minEdge = 2.6;
+      const isStraightSeg = new Array(n).fill(false);
+      for (let i = 0; i < n; i++) {
+        const a = cur[i], b = cur[(i + 1) % n];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= minEdge) isStraightSeg[i] = true;
+      }
+      const segIndices = [];
+      for (let i = 0; i < n; i++) if (isStraightSeg[i]) segIndices.push(i);
+      if (segIndices.length >= 2) {
+        const maxArcLen = 4.5 + amount * 11;
+        const skip = new Set();
+        const replacements = new Map();
+        for (let si = 0; si < segIndices.length; si++) {
+          const s1 = segIndices[si];
+          const s2 = segIndices[(si + 1) % segIndices.length];
+          if (s1 === s2) continue;
+          // Measure fillet arc between end of s1 and start of s2
+          let idx = (s1 + 1) % n;
+          let arcLen = 0;
+          const chain = [idx];
+          while (idx !== s2) {
+            const nxt = (idx + 1) % n;
+            arcLen += Math.hypot(cur[nxt][0] - cur[idx][0], cur[nxt][1] - cur[idx][1]);
+            idx = nxt;
+            chain.push(idx);
+            if (arcLen > maxArcLen) break;
+          }
+          if (idx === s2 && chain.length >= 2 && arcLen <= maxArcLen) {
+            const p1 = cur[s1], p2 = cur[(s1 + 1) % n];
+            const p3 = cur[s2], p4 = cur[(s2 + 1) % n];
+            const d1x = p2[0] - p1[0], d1y = p2[1] - p1[1], l1 = Math.hypot(d1x, d1y) || 1;
+            const d2x = p4[0] - p3[0], d2y = p4[1] - p3[1], l2 = Math.hypot(d2x, d2y) || 1;
+            const u1x = d1x / l1, u1y = d1y / l1, u2x = d2x / l2, u2y = d2y / l2;
+            const cross = u1x * u2y - u1y * u2x;
+            const dot = u1x * u2x + u1y * u2y;
+            const turnDeg = Math.abs(Math.atan2(cross, dot)) / RAD;
+            if (turnDeg >= 22 && turnDeg <= 155 && Math.abs(cross) > 0.15) {
+              const t = ((p3[0] - p1[0]) * u2y - (p3[1] - p1[1]) * u2x) / cross;
+              const ix = p1[0] + u1x * t, iy = p1[1] + u1y * t;
+              const mid = cur[chain[Math.floor(chain.length / 2)]];
+              if (Math.hypot(ix - mid[0], iy - mid[1]) <= maxArcLen * 0.95) {
+                replacements.set(chain[0], [ix, iy]);
+                for (let k = 1; k < chain.length; k++) skip.add(chain[k]);
+              }
+            }
+          }
+        }
+        if (replacements.size > 0) {
+          const nextPts = [];
+          for (let i = 0; i < n; i++) {
+            if (skip.has(i)) continue;
+            if (replacements.has(i)) nextPts.push(replacements.get(i));
+            else nextPts.push(cur[i]);
+          }
+          if (nextPts.length >= 3) cur = nextPts;
+        }
+      }
+    }
+    if (amount > 0.65) {
+      return simplifyPts(cur, closed, (amount - 0.6) * 6.5);
+    }
+    return cur;
+  }
+
+  // Smooth inward/outward polygon normal offset (dist > 0 moves into interior of solid wall)
+  function offsetPoly(poly, dist) {
+    if (Math.abs(dist) < 0.02 || poly.length < 3) return poly;
+    const n = poly.length;
+    const sign = area(poly) >= 0 ? 1 : -1;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const prev = poly[(i - 1 + n) % n], curr = poly[i], next = poly[(i + 1) % n];
+      const dx1 = curr[0] - prev[0], dy1 = curr[1] - prev[1], l1 = Math.hypot(dx1, dy1) || 1;
+      const dx2 = next[0] - curr[0], dy2 = next[1] - curr[1], l2 = Math.hypot(dx2, dy2) || 1;
+      const nx1 = (-dy1 / l1) * sign, ny1 = (dx1 / l1) * sign;
+      const nx2 = (-dy2 / l2) * sign, ny2 = (dx2 / l2) * sign;
+      let bx = nx1 + nx2, by = ny1 + ny2;
+      const bl = Math.hypot(bx, by);
+      if (bl < 1e-4) { bx = nx1; by = ny1; } else { bx /= bl; by /= bl; }
+      const dot = Math.max(0.48, bx * nx1 + by * ny1);
+      const dClamped = Math.max(-Math.abs(dist) * 1.5, Math.min(Math.abs(dist) * 1.5, dist / dot));
+      out.push([curr[0] + bx * dClamped, curr[1] + by * dClamped]);
+    }
+    return out;
   }
 
   function area(p) {
@@ -160,7 +308,7 @@
 
   const r3 = (n) => Math.round(n * 1000) / 1000;
 
-  function parseSvgPath(d, vbW = 24, vbH = 24, targetSpan = 76) {
+  function parseSvgPath(d, vbW = 24, vbH = 24, targetSpan = 76, keepOpen = false) {
     const s = String(d || '');
     const len = s.length;
     let idx = 0;
@@ -207,7 +355,9 @@
     };
 
     const rawPolys = [];
+    const subpaths = [];
     let curPoly = null;
+    let curClosed = false;
     let svgCmds = '';
     let cx = 0, cy = 0, sx = 0, sy = 0;
     let lastC2x = 0, lastC2y = 0, lastQx = 0, lastQy = 0;
@@ -220,12 +370,17 @@
       if (!last || Math.hypot(last[0] - X, last[1] - Y) > 0.005) curPoly.push([X, Y]);
     };
     const finishSub = () => {
-      if (curPoly && curPoly.length >= 3) {
+      if (curPoly && curPoly.length >= 1) {
         const f = curPoly[0], l = curPoly[curPoly.length - 1];
-        if (Math.hypot(f[0] - l[0], f[1] - l[1]) < 0.02) curPoly.pop();
+        let isCl = curClosed;
+        if (curPoly.length > 2 && Math.hypot(f[0] - l[0], f[1] - l[1]) < 0.05) { curPoly.pop(); isCl = true; }
+        if (keepOpen) {
+          subpaths.push({ pts: curPoly.slice(), closed: isCl });
+        }
         if (curPoly.length >= 3 && Math.abs(area(curPoly)) > 0.02) rawPolys.push(curPoly);
       }
       curPoly = null;
+      curClosed = false;
     };
 
     while (idx < len) {
@@ -242,6 +397,7 @@
       if (cmd === 'Z' || cmd === 'z') {
         svgCmds += 'Z';
         cx = sx; cy = sy;
+        curClosed = true;
         finishSub();
         prevCmd = cmd;
         continue;
@@ -351,15 +507,85 @@
       return orient(p.slice(), depth % 2 === 0);
     });
 
-    return { polys: oriented, svgD: svgCmds };
+    return { polys: oriented, svgD: svgCmds, subpaths };
   }
 
-  // ---------- stroke expander ----------
+  // Split polyline into dashes or dots so strokeDash works identically in SVG, PNG, and OpenType fonts!
+  function dashPolyline(pts, closed, mode, w) {
+    if (!pts || pts.length < 2 || (mode !== 'dashed' && mode !== 'dotted')) return [{ pts, closed }];
+    const src = closed ? pts.concat([pts[0]]) : pts;
+    if (mode === 'dotted') {
+      const step = Math.max(3.4, w * 1.75);
+      const out = [[src[0].slice()]];
+      let acc = 0;
+      for (let i = 0; i < src.length - 1; i++) {
+        const a = src[i], b = src[i + 1];
+        const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (seg < 1e-6) continue;
+        let pos = step - acc;
+        while (pos <= seg + 1e-6) {
+          const t = Math.min(1, pos / seg);
+          const px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t;
+          if (!closed || Math.hypot(px - src[0][0], py - src[0][1]) > step * 0.45) {
+            out.push([[px, py]]);
+          }
+          pos += step;
+        }
+        acc = seg - (pos - step);
+      }
+      return out.map((p) => ({ pts: p, closed: false }));
+    }
+    const dashLen = Math.max(4.5, w * 2.15);
+    const gapLen = Math.max(3.2, w * 1.4);
+    const out = [];
+    let cur = [src[0].slice()];
+    let on = true;
+    let rem = dashLen;
+    for (let i = 0; i < src.length - 1; i++) {
+      let ax = src[i][0], ay = src[i][1];
+      const bx = src[i + 1][0], by = src[i + 1][1];
+      let seg = Math.hypot(bx - ax, by - ay);
+      if (seg < 1e-6) continue;
+      const ux = (bx - ax) / seg, uy = (by - ay) / seg;
+      while (seg > 1e-6) {
+        const take = Math.min(seg, rem);
+        const nx = ax + ux * take, ny = ay + uy * take;
+        if (on) cur.push([nx, ny]);
+        ax = nx; ay = ny;
+        seg -= take;
+        rem -= take;
+        if (rem <= 1e-6) {
+          if (on) {
+            if (cur.length >= 2) out.push({ pts: cur, closed: false });
+            cur = [];
+            on = false;
+            rem = gapLen;
+          } else {
+            cur = [[ax, ay]];
+            on = true;
+            rem = dashLen;
+          }
+        }
+      }
+    }
+    if (on && cur.length >= 2) out.push({ pts: cur, closed: false });
+    return out.length ? out : [{ pts, closed }];
+  }
+
+  // ---------- stroke expander (supports round, miter [sharp 90°], and bevel joins) ----------
   function strokePolys(pts, closed, w, cap = 'round', join = 'round') {
     const h = Math.max(0.25, w / 2);
     const out = [];
     if (!pts.length) return out;
-    if (pts.length === 1) { out.push(orient(circle(pts[0][0], pts[0][1], h))); return out; }
+    if (pts.length === 1) {
+      if (cap === 'square' || cap === 'butt') {
+        const [px, py] = pts[0];
+        out.push(orient([[px - h, py - h], [px + h, py - h], [px + h, py + h], [px - h, py + h]], true));
+      } else {
+        out.push(orient(circle(pts[0][0], pts[0][1], h)));
+      }
+      return out;
+    }
     const n = pts.length;
     const segCount = closed ? n : n - 1;
     const dirs = [];
@@ -385,9 +611,29 @@
       const dt = d1[0] * d2[0] + d1[1] * d2[1];
       const turn = Math.abs(Math.atan2(cr, dt)) / RAD;
       if (turn < 0.5) return;
-      if (join === 'round' && turn > 22) { out.push(orient(circle(v[0], v[1], h))); return; }
-      const n1 = [-d1[1] * h, d1[0] * h], n2 = [-d2[1] * h, d2[0] * h];
-      out.push(orient(hull([[v[0] + n1[0], v[1] + n1[1]], [v[0] - n1[0], v[1] - n1[1]], [v[0] + n2[0], v[1] + n2[1]], [v[0] - n2[0], v[1] - n2[1]]])));
+      if (join === 'round' && turn > 18) { out.push(orient(circle(v[0], v[1], h))); return; }
+      const n1 = [-d1[1], d1[0]], n2 = [-d2[1], d2[0]];
+      const bevelHull = hull([
+        [v[0] + n1[0] * h, v[1] + n1[1] * h], [v[0] - n1[0] * h, v[1] - n1[1] * h],
+        [v[0] + n2[0] * h, v[1] + n2[1] * h], [v[0] - n2[0] * h, v[1] - n2[1] * h],
+      ]);
+      if (bevelHull.length >= 3) out.push(orient(bevelHull, true));
+      if (join === 'miter' && turn < 155) {
+        const s = cr > 0 ? -1 : 1;
+        const o1x = s * n1[0], o1y = s * n1[1];
+        const o2x = s * n2[0], o2y = s * n2[1];
+        let bx = o1x + o2x, by = o1y + o2y;
+        const bl = Math.hypot(bx, by);
+        if (bl > 1e-4) {
+          bx /= bl; by /= bl;
+          const cosHalf = bx * o1x + by * o1y;
+          if (cosHalf > 0.26) {
+            const mLen = h / cosHalf;
+            const mx = v[0] + bx * mLen, my = v[1] + by * mLen;
+            out.push(orient([v, [v[0] + o1x * h, v[1] + o1y * h], [mx, my], [v[0] + o2x * h, v[1] + o2y * h]], true));
+          }
+        }
+      }
     };
     if (closed) for (let i = 0; i < n; i++) joinAt(pts[i], dirs[(i - 1 + segCount) % segCount], dirs[i]);
     else for (let i = 1; i < n - 1; i++) joinAt(pts[i], dirs[i - 1], dirs[i]);
@@ -403,8 +649,12 @@
 
   // ---------- defaults ----------
   const DEFAULT_STYLE = {
-    // shape
-    weight: 8, weightScale: 1, cap: 'round', join: 'round', fillMode: 'outline', rotate: 0, flipH: false,
+    // shape & icon anatomy
+    weight: 8, weightScale: 1, cap: 'round', join: 'round', fillMode: 'outline',
+    cornerSharpness: 0, bodyScale: 1, bodyWeight: 1, detailScale: 1,
+    partStyle: 'unified', // 'unified' | 'duotone' | 'duotone-reverse' | 'two-color' | 'tinted-outline' | 'solid-head' | 'solid-body'
+    secondaryColor: '#6366f1', secondaryOpacity: 0.38, strokeDash: 'solid',
+    rotate: 0, flipH: false, iconOverrides: null,
     // typography anatomy & proportions
     serif: false, serifStyle: 'bracketed', serifLen: 10.5, serifThick: 0.55, bracketSize: 0.65,
     terminalBalls: 'none', // 'none' | 'ball' | 'teardrop'
@@ -1040,140 +1290,436 @@
     return Boolean(icon && (icon.brand || icon.c === 'Brands'));
   }
 
+  function extractRoleTag(sh) {
+    for (let i = 1; i < sh.length; i++) {
+      if (typeof sh[i] === 'string' && sh[i][0] === '@') return sh[i].slice(1);
+    }
+    return '';
+  }
+
   function shapeBBox(sh) {
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     const push = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
     const t = sh[0];
     if (t === 'c') { const [, cx, cy, r] = sh; push(cx - r, cy - r); push(cx + r, cy + r); }
     else if (t === 'r') { const [, x, y, w, h] = sh; push(x, y); push(x + w, y + h); }
-    else if (t === 'p') {
-      const parsed = parseSvgPath(sh[1], sh[2] || 24, sh[3] || 24);
-      for (const p of parsed.polys) for (const [x, y] of p) push(x, y);
+    else if (t === 'p' || t === 'sp') {
+      const vbW = typeof sh[2] === 'number' ? sh[2] : 24;
+      const vbH = typeof sh[3] === 'number' ? sh[3] : 24;
+      const parsed = parseSvgPath(sh[1], vbW, vbH, 76, t === 'sp');
+      const list = t === 'sp' ? parsed.subpaths.map((s) => s.pts) : parsed.polys;
+      for (const p of list) for (const [x, y] of p) push(x, y);
     } else {
       const e = expand(sh.slice(1));
       for (const [x, y] of e.pts) push(x, y);
     }
-    const isClosed = t === 'c' || t === 'r' || t === 'p' || sh[sh.length - 1] === 'z';
+    if (minX > maxX) { minX = maxX = 50; minY = maxY = 50; }
+    const isClosed = t === 'c' || t === 'r' || t === 'p' || sh.includes('z');
     const areaApprox = Math.max(0, maxX - minX) * Math.max(0, maxY - minY);
     return { minX, maxX, minY, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, isClosed, areaApprox };
   }
 
-  function iconPolys(icon, style) {
-    if (!icon || !icon.s) return { polys: [], frame: { x: 0, y: 0, w: 100, h: 100 } };
+  function polyBounds(p) {
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const [x, y] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    return { minX, maxX, minY, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+  }
+
+  function iconPolys(icon, style, iconKeyOpt) {
+    if (!icon || !icon.s) return { polys: [], secPolys: [], parts: [], frame: { x: 0, y: 0, w: 100, h: 100 } };
     const brand = isBrandIcon(icon);
     // Brand icons NEVER mutate their official logo geometry! Only badge/color/shadow apply in composeSvg.
-    const st = brand
-      ? withDefaults({ weight: 8, cap: 'round', join: 'round', fillMode: 'outline', contrast: 0, widthScale: 1, slant: 0, rotate: 0, flipH: false })
-      : withDefaults(style);
+    if (brand) {
+      const polys = [];
+      const svgDParts = [];
+      for (const sh of icon.s) {
+        if (sh[0] === 'p') {
+          const parsed = parseSvgPath(sh[1], typeof sh[2] === 'number' ? sh[2] : 24, typeof sh[3] === 'number' ? sh[3] : 24);
+          polys.push(...parsed.polys);
+          if (parsed.svgD) svgDParts.push(parsed.svgD);
+        }
+      }
+      return { polys, secPolys: [], svgD: svgDParts.join(''), isBrand: true, hex: icon.hex || '', parts: [], frame: { x: 0, y: 0, w: 100, h: 100 } };
+    }
 
-    const solid = st.fillMode === 'solid';
-    const polys = [];
-    let svgDParts = [];
-    let allPathBased = true;
+    const st = withDefaults(style);
+    const iKey = iconKeyOpt || icon.id || '';
+    const ov = (iKey && st.iconOverrides && st.iconOverrides[iKey]) || null;
+    const sharpAmt = Math.max(0, Math.min(1, st.cornerSharpness || 0));
+    const effJoin = sharpAmt >= 0.35 && st.join === 'round' ? 'miter' : st.join;
     const k = 1 / (1 - Math.min(0.85, Math.max(0, st.contrast || 0)));
 
-    let isCutout = [];
-    if (solid && !brand && icon.s.length > 1) {
-      const boxes = icon.s.map(shapeBBox);
-      const outerCandidates = boxes
-        .map((b, i) => ({ b, i }))
-        .filter((c) => c.b.isClosed && c.b.areaApprox > 150)
-        .sort((a, b) => b.b.areaApprox - a.b.areaApprox);
+    // Step 1: Decompose icon.s into normalized semantic items with roles ('head', 'body', 'detail')
+    const items = [];
+    const rawSolidSvgD = [];
+    let allPathsOnly = icon.s.length > 0;
+    for (let si = 0; si < icon.s.length; si++) {
+      const sh = icon.s[si];
+      const t = sh[0];
+      if (t !== 'p') allPathsOnly = false;
+      const explicitRole = extractRoleTag(sh);
+      if (t === 'p') {
+        const vbW = typeof sh[2] === 'number' ? sh[2] : 24;
+        const vbH = typeof sh[3] === 'number' ? sh[3] : 24;
+        const parsed = parseSvgPath(sh[1], vbW, vbH);
+        if (parsed.svgD) rawSolidSvgD.push(parsed.svgD);
+        const startItemIdx = items.length;
+        if (explicitRole || parsed.polys.length <= 1) {
+          for (const p of parsed.polys) {
+            const a = area(p);
+            const role = explicitRole || (a < 0 ? 'detail' : 'head');
+            items.push({ kind: 'contour', pts: p, area: a, role, parentIdx: -1, si });
+          }
+        } else {
+          // Auto-classify multi-subpath silhouette into body, head, and detail cutouts!
+          const pos = parsed.polys.map((p, idx) => ({ p, idx, a: area(p), b: polyBounds(p) })).filter((x) => x.a >= 0);
+          pos.sort((a, b) => b.a - a.a);
+          // Between top two positive shapes, upper/smaller focal shape is 'head' and larger/lower base is 'body'
+          let bodySubIdx = -1;
+          if (pos.length >= 2) {
+            bodySubIdx = pos[0].idx;
+            if (pos[0].a < pos[1].a * 1.6 && pos[0].b.cy < pos[1].b.cy - 6) {
+              bodySubIdx = pos[1].idx;
+            }
+          }
+          parsed.polys.forEach((p, idx) => {
+            const a = area(p);
+            let role = 'head';
+            if (a < 0) role = 'detail';
+            else if (idx === bodySubIdx) role = 'body';
+            else if (pos.length >= 3 && a < pos[0].a * 0.07) role = 'detail';
+            items.push({ kind: 'contour', pts: p, area: a, role, parentIdx: -1, si });
+          });
+        }
+        // Link negative-area cutout holes to their containing positive contour so winding stays valid across layers
+        for (let hi = startItemIdx; hi < items.length; hi++) {
+          if (items[hi].area >= 0) continue;
+          const probe = items[hi].pts[0];
+          let bestParent = -1, bestArea = 1e12;
+          for (let pi = startItemIdx; pi < items.length; pi++) {
+            if (items[pi].area <= 0) continue;
+            if (items[pi].area < bestArea && pointInPoly(probe, items[pi].pts)) {
+              bestArea = items[pi].area;
+              bestParent = pi;
+            }
+          }
+          items[hi].parentIdx = bestParent;
+        }
+      } else if (t === 'sp') {
+        const vbW = typeof sh[2] === 'number' ? sh[2] : 24;
+        const vbH = typeof sh[3] === 'number' ? sh[3] : 24;
+        const parsed = parseSvgPath(sh[1], vbW, vbH, 76, true);
+        for (const sub of parsed.subpaths) {
+          items.push({ kind: 'stroke', pts: sub.pts, closed: sub.closed, role: explicitRole || '', si });
+        }
+      } else if (t === 's' || t === 'f') {
+        const e = expand(sh.slice(1));
+        if (e.pts.length >= (t === 'f' ? 3 : 1)) {
+          items.push({ kind: t === 'f' ? 'fill' : 'stroke', pts: e.pts, closed: t === 'f' ? true : e.closed, role: explicitRole || e.part || '', si });
+        }
+      } else if (t === 'c') {
+        const [, cx, cy, r, fill] = sh;
+        const cPts = circle(cx, cy, r, 40);
+        const autoR = explicitRole || (fill && r <= 7 ? 'detail' : '');
+        items.push({ kind: fill ? 'fill' : 'stroke', pts: cPts, closed: true, role: autoR, isSmallDot: Boolean(fill && r <= 7), si });
+      } else if (t === 'r') {
+        const [, x, y, w, h, fill] = sh;
+        const rPts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        items.push({ kind: fill ? 'fill' : 'stroke', pts: rPts, closed: true, role: explicitRole || '', si });
+      }
+    }
 
-      isCutout = new Array(icon.s.length).fill(false);
-      for (let j = 0; j < boxes.length; j++) {
-        const bj = boxes[j];
-        for (const out of outerCandidates) {
-          if (out.i !== j && out.b.areaApprox > bj.areaApprox * 1.25) {
-            const pad = 3;
-            if (bj.cx >= out.b.minX - pad && bj.cx <= out.b.maxX + pad &&
-                bj.cy >= out.b.minY - pad && bj.cy <= out.b.maxY + pad) {
-              isCutout[j] = true;
-              break;
+    // Check containment for solid cutouts on ALL stroke/rect/circle icons (even when @head/@body is tagged, e.g. ban, peace-symbol, clock)
+    if (items.length >= 2) {
+      const withAll = items.map((it) => ({ it, b: polyBounds(it.pts), span: 0 }));
+      withAll.forEach((w) => { w.span = (w.b.maxX - w.b.minX) + (w.b.maxY - w.b.maxY + w.b.maxY - w.b.minY); });
+      for (const w of withAll) {
+        if (w.it.kind === 'contour') continue;
+        for (const outer of withAll) {
+          if (outer === w || outer.it.kind === 'contour' || !outer.it.closed || outer.span <= w.span * 1.28) continue;
+          if (w.b.minX > outer.b.minX + 1.5 && w.b.maxX < outer.b.maxX - 1.5 && w.b.minY > outer.b.minY + 1.5 && w.b.maxY < outer.b.maxY - 1.5) {
+            w.it.isCutoutInSolid = true;
+            if (!w.it.role) w.it.role = 'detail';
+            break;
+          }
+        }
+      }
+    }
+
+    // Auto-assign roles for untagged multi-item stroke/shape icons
+    const untagged = items.filter((it) => !it.role);
+    if (untagged.length === 1 && items.length === 1) {
+      untagged[0].role = 'head';
+    } else if (untagged.length >= 1) {
+      const rem = items.filter((it) => !it.role).map((it) => {
+        const b = polyBounds(it.pts);
+        return { it, b, span: (b.maxX - b.minX) + (b.maxY - b.minY) };
+      });
+      if (rem.length === 1) {
+        rem[0].it.role = items.some((x) => x.role === 'head') ? 'body' : 'head';
+      } else if (rem.length >= 2) {
+        rem.sort((a, b) => a.b.cy - b.b.cy || a.span - b.span);
+        const vWing = rem.find((r) => !r.it.closed && r.it.pts.length === 3);
+        const shaft = rem.find((r) => !r.it.closed && r.it.pts.length === 2);
+        if (vWing && shaft && rem.length === 2) {
+          vWing.it.role = 'head';
+          shaft.it.role = 'body';
+        } else {
+          rem[0].it.role = 'head';
+          for (let ri = 1; ri < rem.length; ri++) rem[ri].it.role = 'body';
+        }
+      }
+    }
+
+    // Collect available parts summary for UI Inspector
+    const roleCounts = { head: 0, body: 0, detail: 0 };
+    for (const it of items) roleCounts[it.role || 'head'] = (roleCounts[it.role || 'head'] || 0) + 1;
+    const partsMeta = [
+      { id: 'head', label: roleCounts.body ? 'Head / Primary' : 'Primary Shape', count: roleCounts.head },
+      { id: 'body', label: 'Body / Shaft', count: roleCounts.body },
+      { id: 'detail', label: 'Details / Cutouts', count: roleCounts.detail },
+    ].filter((pm) => pm.count > 0).map((pm) => ({
+      id: pm.id,
+      label: pm.label,
+      count: pm.count,
+      hidden: Boolean(ov && ov.hiddenParts && ov.hiddenParts[pm.id]),
+      mode: (ov && ov.partModes && ov.partModes[pm.id]) || 'auto',
+    }));
+
+    // Compute junction anchor between 'head' and 'body' so bodyScale keeps parts connected!
+    const effBodyScale = (ov && typeof ov.bodyScale === 'number') ? ov.bodyScale : (st.bodyScale || 1);
+    const effDetailScale = st.detailScale !== undefined ? st.detailScale : 1;
+    let jx = 50, jy = 50;
+    if (Math.abs(effBodyScale - 1) > 0.01 && roleCounts.head && roleCounts.body) {
+      let bestD = 1e9;
+      const pairs = [];
+      const headItems = items.filter((it) => it.role === 'head');
+      const bodyItems = items.filter((it) => it.role === 'body');
+      for (const hi of headItems) {
+        const stepH = Math.max(1, Math.floor(hi.pts.length / 32));
+        for (let a = 0; a < hi.pts.length; a += stepH) {
+          const hp = hi.pts[a];
+          for (const bi of bodyItems) {
+            const stepB = Math.max(1, Math.floor(bi.pts.length / 32));
+            for (let b = 0; b < bi.pts.length; b += stepB) {
+              const bp = bi.pts[b];
+              const d = Math.hypot(hp[0] - bp[0], hp[1] - bp[1]);
+              if (d < bestD) bestD = d;
+              pairs.push({ d, mx: (hp[0] + bp[0]) / 2, my: (hp[1] + bp[1]) / 2 });
             }
           }
         }
       }
+      const near = pairs.filter((p) => p.d <= bestD + 4.5);
+      if (near.length) {
+        jx = near.reduce((s, p) => s + p.mx, 0) / near.length;
+        jy = near.reduce((s, p) => s + p.my, 0) / near.length;
+      }
+    } else if (Math.abs(effBodyScale - 1) > 0.01 && roleCounts.body) {
+      const allB = items.filter((it) => it.role === 'body').flatMap((it) => it.pts);
+      if (allB.length) { const bb = polyBounds(allB); jx = bb.cx; jy = bb.cy; }
     }
 
-    for (let si = 0; si < icon.s.length; si++) {
-      const sh = icon.s[si];
-      const t = sh[0];
-      const cutout = isCutout[si] || false;
-      const polarity = cutout ? false : true;
+    // Step 2: Render each item into Primary (`priPolys`) and Secondary (`secPolys`) layers
+    const priPolys = [];
+    const secPolys = [];
+    const pStyle = st.partStyle || 'unified';
+    const dashMode = st.strokeDash || 'solid';
+    let canUseExactSvg = allPathsOnly && rawSolidSvgD.length === icon.s.length &&
+      st.fillMode === 'solid' && pStyle === 'unified' && dashMode === 'solid' &&
+      Math.abs((st.weight || 10) - 9.5) <= 2.2 && Math.abs((st.bodyWeight || 1) - 1) < 0.02 &&
+      sharpAmt < 0.02 && k === 1 && (!st.widthScale || st.widthScale === 1) &&
+      !st.slant && !st.flipH && !st.rotate &&
+      Math.abs(effBodyScale - 1) < 0.01 && Math.abs(effDetailScale - 1) < 0.01 && !ov;
 
-      if (t === 'p') {
-        const parsed = parseSvgPath(sh[1], sh[2] || 24, sh[3] || 24);
-        polys.push(...parsed.polys);
-        if (parsed.svgD) svgDParts.push(parsed.svgD);
-        continue;
+    const strokeHelper = (ptsIn, closed, w) => {
+      const simp = sharpAmt > 0.02 ? sharpenContours(ptsIn, closed, sharpAmt) : ptsIn;
+      const segs = dashPolyline(simp, closed, dashMode, w);
+      const out = [];
+      for (const seg of segs) {
+        const stretched = k === 1 ? seg.pts : seg.pts.map(([x, y]) => [x, 50 + (y - 50) * k]);
+        let sp = strokePolys(stretched, seg.closed, w, st.cap, effJoin);
+        if (k !== 1) sp = xf(sp, (x, y) => [x, 50 + (y - 50) / k]);
+        for (const p of sp) out.push(p);
       }
-      allPathBased = false;
+      return out;
+    };
 
-      if (t === 's') {
-        const e = expand(sh.slice(1));
-        if (solid && !cutout && e.closed && e.pts.length > 2) {
-          polys.push(orient(e.pts.map((p) => p.slice()), true));
-        } else {
-          const pts = k === 1 ? e.pts : e.pts.map(([x, y]) => [x, 50 + (y - 50) * k]);
-          let sp = strokePolys(pts, e.closed, st.weight, st.cap, st.join);
-          if (k !== 1) sp = xf(sp, (x, y) => [x, 50 + (y - 50) / k]);
-          for (const p of sp) polys.push(orient(p, polarity));
-          if (solid && cutout && e.closed && e.pts.length > 2) {
-            polys.push(orient(e.pts.map((p) => p.slice()), false));
-          }
-        }
-      } else if (t === 'f') {
-        const e = expand(sh.slice(1));
-        if (e.pts.length > 2) polys.push(orient(e.pts.map((p) => p.slice()), polarity));
-      } else if (t === 'c') {
-        const [, cx, cy, r, fill] = sh;
-        if (cutout) {
-          polys.push(orient(circle(cx, cy, r, 48), false));
-        } else {
-          if (fill || solid) polys.push(orient(circle(cx, cy, r, 48), true));
-          if (!fill && !solid) {
-            const circ = circle(cx, cy, r, 48);
-            const pts = k === 1 ? circ : circ.map(([x, y]) => [x, 50 + (y - 50) * k]);
-            let sp = strokePolys(pts, true, st.weight, st.cap, st.join);
-            if (k !== 1) sp = xf(sp, (x, y) => [x, 50 + (y - 50) / k]);
-            for (const p of sp) polys.push(orient(p, polarity));
-          }
-        }
-      } else if (t === 'r') {
-        const [, x, y, w, h, fill] = sh;
-        const rect = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-        if (cutout) {
-          polys.push(orient(rect.map((p) => p.slice()), false));
-        } else {
-          if (fill || solid) polys.push(orient(rect.map((p) => p.slice()), true));
-          if (!fill && !solid) {
-            const pts = k === 1 ? rect : rect.map(([px, py]) => [px, 50 + (py - 50) * k]);
-            let sp = strokePolys(pts, true, st.weight, st.cap, st.join);
-            if (k !== 1) sp = xf(sp, (px, py) => [px, 50 + (py - 50) / k]);
-            for (const p of sp) polys.push(orient(p, polarity));
-          }
-        }
+    const itemLayer = new Array(items.length).fill('pri');
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      const role = it.role || 'head';
+      const ovMode = (ov && ov.partModes && ov.partModes[role]) || 'auto';
+      const toSec = (ovMode === 'accent') ||
+        (pStyle === 'duotone' && role === 'body') ||
+        (pStyle === 'duotone-reverse' && role !== 'body') ||
+        (pStyle === 'two-color' && role === 'body');
+      itemLayer[idx] = toSec ? 'sec' : 'pri';
+    }
+    // Ensure negative cutout holes punch out of whichever layer their containing parent went to!
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      if (it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0) {
+        const ovMode = (ov && ov.partModes && ov.partModes[it.role || 'detail']) || 'auto';
+        if (ovMode === 'auto') itemLayer[idx] = itemLayer[it.parentIdx];
       }
     }
 
-    let out = polys;
-    let exactSvgD = allPathBased && svgDParts.length ? svgDParts.join('') : '';
-    if (!brand) {
-      if (st.widthScale && st.widthScale !== 1) { out = xf(out, (x, y) => [50 + (x - 50) * st.widthScale, y]); exactSvgD = ''; }
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      const role = it.role || 'head';
+      if (ov && ov.hiddenParts && ov.hiddenParts[role]) { canUseExactSvg = false; continue; }
+      if (role === 'detail' && effDetailScale <= 0.05) { canUseExactSvg = false; continue; }
+
+      let pts = it.pts.map((p) => p.slice());
+      const scaleWithParentBody = it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0 && items[it.parentIdx].role === 'body';
+      if ((role === 'body' || scaleWithParentBody) && Math.abs(effBodyScale - 1) > 0.01) {
+        pts = pts.map(([x, y]) => [jx + (x - jx) * effBodyScale, jy + (y - jy) * effBodyScale]);
+      }
+      if (role === 'detail' && Math.abs(effDetailScale - 1) > 0.01) {
+        const db = polyBounds(pts);
+        pts = pts.map(([x, y]) => [db.cx + (x - db.cx) * effDetailScale, db.cy + (y - db.cy) * effDetailScale]);
+      }
+
+      const ovMode = (ov && ov.partModes && ov.partModes[role]) || 'auto';
+      let itemFillMode = st.fillMode;
+      if (ovMode === 'solid' || ovMode === 'outline') itemFillMode = ovMode;
+      else if (pStyle === 'solid-head') itemFillMode = role === 'head' ? 'solid' : 'outline';
+      else if (pStyle === 'solid-body') itemFillMode = role === 'body' ? 'solid' : 'outline';
+      else if (pStyle === 'tinted-outline') itemFillMode = 'outline';
+
+      const isSolid = itemFillMode === 'solid';
+      const wMult = role === 'body' ? (st.bodyWeight || 1) : 1;
+      const effW = Math.max(1.2, st.weight * wMult);
+      const targetArr = itemLayer[idx] === 'sec' ? secPolys : priPolys;
+
+      // Tinted-outline (Phosphor style): add soft solid fill to secPolys underneath crisp outline in priPolys!
+      if (pStyle === 'tinted-outline') {
+        canUseExactSvg = false;
+        if (it.kind === 'contour') {
+          const per = polyPerim(pts, true) || 1;
+          const mThick = (2 * Math.abs(it.area)) / per;
+          if (it.area >= 0 && mThick >= 7.0) secPolys.push(orient(sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts.slice(), true));
+          else if (it.area < 0 && Math.abs(it.area) >= 85) secPolys.push(orient(pts.slice(), false));
+        } else if (it.closed && pts.length >= 3 && role !== 'detail') {
+          secPolys.push(orient(sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts.slice(), true));
+        }
+      }
+
+      if (it.kind === 'contour') {
+        const per = polyPerim(pts, true) || 1;
+        const meanThick = (2 * Math.abs(it.area)) / per;
+        const hasChildHoles = it.area > 0 && items.some((other) => other.parentIdx === idx);
+        if (isSolid) {
+          const wDelta = Math.abs(effW - 9.5) > 2.2 ? (effW - 9.5) * 0.22 : 0;
+          let cPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
+          if (Math.abs(wDelta) > 0.05 && Math.abs(it.area) > 50) {
+            cPts = offsetPoly(cPts, -wDelta);
+            canUseExactSvg = false;
+          }
+          if (it.area < 0 && ovMode === 'accent') {
+            secPolys.push(orient(cPts, true));
+            canUseExactSvg = false;
+          } else {
+            targetArr.push(orient(cPts, it.area >= 0));
+          }
+        } else {
+          // Convert Bezier silhouette contour to crisp Regular / Light / Thin outline!
+          canUseExactSvg = false;
+          const outW = Math.max(1.3, effW * 0.58);
+          if (it.area < 0 && Math.abs(it.area) < 85) {
+            // Small interior cutout (like cat/ghost/octopus eyes!) becomes a positive solid pupil inside the hollow head!
+            targetArr.push(orient(pts, true));
+          } else if (it.area < 0 && meanThick < 6.5) {
+            // Thin interior slot cutout (like trash-can vertical ribs!) becomes a clean single stroke instead of a hollow loop!
+            const slotShrink = Math.min(meanThick * 0.35, Math.max(0, (10 - effW) * 0.22));
+            const thinSlot = sharpenContours(offsetPoly(pts, -slotShrink), true, sharpAmt);
+            targetArr.push(orient(thinSlot, true));
+          } else if (it.area > 0 && !hasChildHoles && meanThick < 10.2 && dashMode === 'solid') {
+            // Already-thin stroke ribbon (wifi arc, paperclip, currency signs, signal): thin directly instead of double-walling!
+            const shrink = Math.min(meanThick * 0.38, Math.max(0, (10 - effW) * 0.34));
+            const thinned = sharpenContours(offsetPoly(pts, shrink), true, sharpAmt);
+            targetArr.push(orient(thinned, true));
+          } else {
+            const inset = offsetPoly(pts, outW * 0.42);
+            const sp = strokeHelper(inset, true, outW);
+            for (const p of sp) targetArr.push(orient(p, true));
+          }
+        }
+      } else if (it.kind === 'fill') {
+        canUseExactSvg = false;
+        const pol = (isSolid && it.isCutoutInSolid) ? false : true;
+        const fPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
+        if (!isSolid && !it.isSmallDot && Math.abs(area(fPts)) > 90) {
+          const outW = Math.max(1.3, effW * 0.58);
+          const sp = strokeHelper(offsetPoly(fPts, outW * 0.4), true, outW);
+          for (const p of sp) targetArr.push(orient(p, true));
+        } else {
+          targetArr.push(orient(fPts, pol));
+        }
+      } else {
+        // Stroke item
+        canUseExactSvg = false;
+        if (isSolid && !it.isCutoutInSolid && it.closed && pts.length >= 3 && dashMode === 'solid') {
+          const sPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
+          targetArr.push(orient(sPts, true));
+        } else {
+          const pol = (isSolid && it.isCutoutInSolid) ? false : true;
+          const sp = strokeHelper(pts, it.closed, effW);
+          for (const p of sp) targetArr.push(orient(p, pol));
+          if (isSolid && it.isCutoutInSolid && it.closed && pts.length >= 3) {
+            targetArr.push(orient(pts, false));
+          }
+        }
+      }
+    }
+
+    // Fallback for single-part icons in Duotone / Two-Color mode: synthesize an inset inner tone so Duotone STILL looks distinct!
+    if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priPolys.length > 0) {
+      canUseExactSvg = false;
+      const holes = items.filter((it) => it.kind === 'contour' && it.area < 0);
+      if (holes.length > 0) {
+        for (const h of holes) secPolys.push(orient(h.pts.slice(), true));
+      } else {
+        const big = priPolys.filter((p) => area(p) > 200);
+        for (const bp of big) {
+          const core = offsetPoly(bp, 5.5);
+          if (area(core) > 45) secPolys.push(orient(core, true));
+        }
+      }
+    }
+
+    const applyGlobalXf = (arr) => {
+      let out = arr;
+      if (st.widthScale && st.widthScale !== 1) out = xf(out, (x, y) => [50 + (x - 50) * st.widthScale, y]);
       if (st.slant) {
         const t = Math.tan(st.slant * RAD);
         out = xf(out, (x, y) => [x + (50 - y) * t, y]);
-        exactSvgD = '';
       }
-      if (st.flipH) { out = xf(out, (x, y) => [100 - x, y]); exactSvgD = ''; }
+      if (st.flipH) out = xf(out, (x, y) => [100 - x, y]);
       if (st.rotate) {
         const c = Math.cos(st.rotate * RAD), s = Math.sin(st.rotate * RAD);
         out = xf(out, (x, y) => [50 + (x - 50) * c - (y - 50) * s, 50 + (x - 50) * s + (y - 50) * c]);
-        exactSvgD = '';
       }
-    }
-    return { polys: out, svgD: exactSvgD, isBrand: brand, hex: icon.hex || '', frame: { x: 0, y: 0, w: 100, h: 100 } };
+      return out;
+    };
+
+    const finalPri = applyGlobalXf(priPolys);
+    const finalSec = applyGlobalXf(secPolys);
+    const exactD = canUseExactSvg && finalSec.length === 0 ? rawSolidSvgD.join('') : '';
+
+    return {
+      polys: finalPri,
+      secPolys: finalSec,
+      svgD: exactD,
+      isBrand: false,
+      hex: icon.hex || '',
+      parts: partsMeta,
+      frame: { x: 0, y: 0, w: 100, h: 100 },
+    };
   }
 
   // ---------- SVG composition ----------
@@ -1211,10 +1757,11 @@
     const st = withDefaults(style);
     const o = opts || {};
     const f = content.frame;
-    const polys = content.polys;
+    const polys = content.polys || [];
+    const secPolys = content.secPolys || [];
     const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
     let minX = f.x, maxX = f.x + f.w, minY = f.y, maxY = f.y + f.h;
-    for (const p of polys) {
+    for (const p of polys.concat(secPolys)) {
       for (const [px, py] of p) {
         if (px < minX) minX = px; if (px > maxX) maxX = px;
         if (py < minY) minY = py; if (py > maxY) maxY = py;
@@ -1250,18 +1797,28 @@
     }
     let inner = '';
     const mainD = content.svgD || pathD(polys);
+    const secD = !content.isBrand && secPolys.length ? pathD(secPolys) : '';
     if (st.shadow !== 'none') {
       const a = st.shadowAngle * RAD;
       const dx = Math.cos(a) * st.shadowLen, dy = Math.sin(a) * st.shadowLen;
       const op = st.shadowOpacity < 1 ? ` fill-opacity="${st.shadowOpacity}"` : '';
-      if (st.shadow === 'flat' && content.svgD) {
+      if (st.shadow === 'flat' && content.svgD && !secD) {
         inner += `<g transform="translate(${r2(dx)} ${r2(dy)})"><path d="${content.svgD}" fill="${st.shadowColor}"${op}/></g>`;
       } else {
-        const sp = st.shadow === 'long' ? sweep(polys, dx, dy) : move(polys, dx, dy);
+        const allShadowSrc = secPolys.length ? secPolys.concat(polys) : polys;
+        const sp = st.shadow === 'long' ? sweep(allShadowSrc, dx, dy) : move(allShadowSrc, dx, dy);
         inner += `<path d="${pathD(sp)}" fill="${st.shadowColor}"${op}/>`;
       }
     }
-    inner += `<path d="${mainD}" fill="${fgColor}"/>`;
+    if (secD) {
+      const useSecHex = (st.partStyle === 'two-color' || (st.partStyle === 'tinted-outline' && st.secondaryColor && st.secondaryColor !== DEFAULT_STYLE.secondaryColor));
+      const secCol = useSecHex ? (st.secondaryColor || fgColor) : fgColor;
+      const defOp = st.partStyle === 'two-color' ? 0.92 : st.partStyle === 'tinted-outline' ? 0.22 : 0.38;
+      const secOp = typeof st.secondaryOpacity === 'number' ? st.secondaryOpacity : defOp;
+      const opAttr = secOp < 0.995 ? ` fill-opacity="${r2(secOp)}"` : '';
+      inner += `<path d="${secD}" fill="${secCol}"${opAttr}/>`;
+    }
+    if (mainD) inner += `<path d="${mainD}" fill="${fgColor}"/>`;
     body += `<g${clipAttr}>${inner}</g>`;
     const bg = o.background ? `<rect x="${r2(vb[0])}" y="${r2(vb[1])}" width="${r2(vb[2])}" height="${r2(vb[3])}" fill="${o.background}"/>` : '';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(r2).join(' ')}"${wh}>${defs}${bg}${body}</svg>`;

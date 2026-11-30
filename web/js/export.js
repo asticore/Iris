@@ -118,10 +118,14 @@
   function buildIconFont(family, icons, style) {
     const list = [];
     const map = [];
+    const pStyle = style && style.partStyle;
     Object.keys(icons).forEach((name, i) => {
       const cp = 0xe000 + i;
-      const r = C.iconPolys(icons[name], style);
-      list.push(new opentype.Glyph({ name: name.replace(/-/g, '_'), unicode: cp, advanceWidth: 1000, path: contoursToPath(C.toFontContours(r.polys, 'icon')) }));
+      const r = C.iconPolys(icons[name], style, name);
+      const fontPolys = (pStyle === 'tinted-outline' || !r.secPolys || !r.secPolys.length)
+        ? r.polys
+        : r.secPolys.concat(r.polys);
+      list.push(new opentype.Glyph({ name: name.replace(/-/g, '_'), unicode: cp, advanceWidth: 1000, path: contoursToPath(C.toFontContours(fontPolys, 'icon')) }));
       map.push({ name, cp });
     });
     return { font: makeFont(family, list), map };
@@ -186,10 +190,12 @@
 
   function iconSprite(icons, style) {
     let s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none">';
+    const secOp = style && typeof style.secondaryOpacity === 'number' ? style.secondaryOpacity : 0.38;
     for (const [name, ic] of Object.entries(icons)) {
-      const r = C.iconPolys(ic, style);
+      const r = C.iconPolys(ic, style, name);
+      const sec = r.secPolys && r.secPolys.length ? `<path d="${C.pathD(r.secPolys)}" fill="currentColor" fill-opacity="${secOp}"/>` : '';
       const d = r.svgD || C.pathD(r.polys);
-      s += `<symbol id="${name}" viewBox="0 0 100 100"><path d="${d}" fill="currentColor"/></symbol>`;
+      s += `<symbol id="${name}" viewBox="0 0 100 100">${sec}<path d="${d}" fill="currentColor"/></symbol>`;
     }
     return s + '</svg>';
   }
