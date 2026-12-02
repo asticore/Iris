@@ -2251,9 +2251,20 @@
       if (it.kind === 'contour') {
         const per = polyPerim(pts, true) || 1;
         const meanThick = (2 * Math.abs(it.area)) / per;
-        const hasChildHoles = it.area > 0 && items.some((other) => other.parentIdx === idx);
+        const calcRibbonThick = (cIt, cIdx) => {
+          if (cIt.area < 0 && cIt.parentIdx >= 0 && items[cIt.parentIdx]) {
+            return calcRibbonThick(items[cIt.parentIdx], cIt.parentIdx);
+          }
+          const holes = cIt.area > 0 ? items.filter((o) => o.parentIdx === cIdx && o.area < 0) : [];
+          if (!holes.length) return (2 * Math.abs(cIt.area)) / (polyPerim(cIt.pts, true) || 1);
+          const netA = Math.max(0, Math.abs(cIt.area) - holes.reduce((s, h) => s + Math.abs(h.area), 0));
+          const netP = polyPerim(cIt.pts, true) + holes.reduce((s, h) => s + polyPerim(h.pts, true), 0);
+          return (2 * netA) / (netP || 1);
+        };
+        const ribbonThick = calcRibbonThick(it, idx);
         if (isSolid) {
-          const wDelta = Math.abs(effW - 9.5) > 2.2 ? (effW - 9.5) * 0.22 : 0;
+          const rawDelta = Math.abs(effW - 9.5) > 1.2 ? (effW - 9.5) * 0.25 : 0;
+          const wDelta = rawDelta < 0 ? Math.max(-meanThick * 0.32, rawDelta) : Math.min(3.5, rawDelta);
           let cPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
           if (Math.abs(wDelta) > 0.05 && Math.abs(it.area) > 50) {
             cPts = offsetPoly(cPts, -wDelta);
@@ -2266,25 +2277,24 @@
             targetArr.push(orient(cPts, it.area >= 0));
           }
         } else {
-          // Convert Bezier silhouette contour to crisp Regular / Light / Thin outline!
+          // Convert Bezier silhouette contour to crisp Regular / Light / Thin outline consistently across all icons!
           canUseExactSvg = false;
-          const outW = Math.max(1.3, effW * 0.58);
           if (it.area < 0 && Math.abs(it.area) < 85) {
             // Small interior cutout (like cat/ghost/octopus eyes!) becomes a positive solid pupil inside the hollow head!
             targetArr.push(orient(pts, true));
-          } else if (it.area < 0 && meanThick < 6.5) {
+          } else if (it.area < 0 && meanThick < 6.5 && ribbonThick >= 11.4) {
             // Thin interior slot cutout (like trash-can vertical ribs!) becomes a clean single stroke instead of a hollow loop!
             const slotShrink = Math.min(meanThick * 0.35, Math.max(0, (10 - effW) * 0.22));
             const thinSlot = sharpenContours(offsetPoly(pts, -slotShrink), true, sharpAmt);
             targetArr.push(orient(thinSlot, true));
-          } else if (it.area > 0 && !hasChildHoles && meanThick < 10.2 && dashMode === 'solid') {
-            // Already-thin stroke ribbon (wifi arc, paperclip, currency signs, signal): thin directly instead of double-walling!
-            const shrink = Math.min(meanThick * 0.38, Math.max(0, (10 - effW) * 0.34));
-            const thinned = sharpenContours(offsetPoly(pts, shrink), true, sharpAmt);
-            targetArr.push(orient(thinned, true));
           } else {
-            const inset = offsetPoly(pts, outW * 0.42);
-            const sp = strokeHelper(inset, true, outW);
+            // Unified vector outline across all filled glyphs & closed rings (0-9, a-z, icons), clamping wall weight on thin-walled rings!
+            const baseOutW = Math.max(1.3, effW * 0.56);
+            const outW = ribbonThick < 11.4 ? Math.min(ribbonThick * 0.37, baseOutW) : baseOutW;
+            const insetTry = offsetPoly(pts, outW * 0.42);
+            const sameSign = insetTry.length >= 3 && (it.area < 0 ? area(insetTry) < 0 : area(insetTry) > 0);
+            const areaOk = sameSign && (it.area < 0 ? Math.abs(area(insetTry)) <= Math.abs(it.area) * 4 : Math.abs(area(insetTry)) >= Math.abs(it.area) * 0.12);
+            const sp = strokeHelper(areaOk ? insetTry : pts, true, areaOk ? outW : outW * 0.85);
             for (const p of sp) targetArr.push(orient(p, true));
           }
         }
@@ -2319,8 +2329,25 @@
       }
     }
 
-    if (priCutouts.length) priPolys.push(...booleanUnionCutouts(priCutouts));
-    if (secCutouts.length) secPolys.push(...booleanUnionCutouts(secCutouts));
+    const priMergedCuts = priCutouts.length ? booleanUnionCutouts(priCutouts) : [];
+    const secMergedCuts = secCutouts.length ? booleanUnionCutouts(secCutouts) : [];
+
+    // Promote single-shell contained icons (dice-1..6, badge-$, shield-check, pi-square) into real two-layer Duotone!
+    if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priMergedCuts.length > 0 && priPolys.length > 0) {
+      canUseExactSvg = false;
+      const bodyShells = priPolys.slice();
+      const innerMarks = priMergedCuts.map((c) => orient(c.slice(), area(c) < 0));
+      if (pStyle === 'duotone-reverse') {
+        priPolys.length = 0; priPolys.push(...bodyShells);
+        secPolys.push(...innerMarks);
+      } else {
+        secPolys.push(...bodyShells);
+        priPolys.length = 0; priPolys.push(...innerMarks);
+      }
+    } else {
+      if (priMergedCuts.length) priPolys.push(...priMergedCuts);
+      if (secMergedCuts.length) secPolys.push(...secMergedCuts);
+    }
 
     // Fallback for single-part icons in Duotone / Two-Color mode: frame a bold primary rim around a glowing secondary core!
     if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priPolys.length > 0) {
