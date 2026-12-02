@@ -181,6 +181,7 @@ const ib = opentype.parse(font.toArrayBuffer());
 assert.strictEqual(map.length, Object.keys(window.IRIS_ICONS).length);
 assert(ib.charToGlyph(String.fromCodePoint(0xe000)).path.commands.length > 4, 'icon outline');
 const css = X.iconCss('TestIcons', 't.otf', map);
-assert(/\.iris-heart::before\{content:"\\e[0-9a-f]{3}"\}/.test(css), 'css rule');
+assert(/\.iris-heart::before\{content:"\\(?:e[0-9a-f]{3}|f[0-8][0-9a-f]{2})"\}/.test(css), 'css rule');
+assert(map.length >= 5000, '5000+ icons exported cleanly in BMP PUA');
 
 console.log('ok: active glyphs', Object.keys(allActive).length, 'icons', map.length, 'brands', Object.values(window.IRIS_ICONS).filter(C.isBrandIcon).length);

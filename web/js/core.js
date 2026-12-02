@@ -172,63 +172,8 @@
     return out;
   }
 
-  function unionEffectPolys(polys, effect, wallUnits = 2.4) {
-    if (!polys.length || (effect !== 'outline' && effect !== 'inline')) return polys;
-    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-    for (const p of polys) for (const [x, y] of p) {
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (y < minY) minY = y; if (y > maxY) maxY = y;
-    }
-    const step = 0.65;
-    const x0 = Math.floor(minX) - 3, y0 = Math.floor(minY) - 3;
-    const w = Math.min(280, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
-    const h = Math.min(240, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
-    const grid = rasterizeMask(polys, x0, y0, w, h, step);
-
-    // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step)
-    const INF = 30000;
-    const dist = new Uint16Array(w * h);
-    let maxDist = 0;
-    for (let i = 0; i < w * h; i++) dist[i] = grid[i] ? INF : 0;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const idx = y * w + x;
-        if (!dist[idx]) continue;
-        let d = dist[idx];
-        if (x > 0 && dist[idx - 1] + 3 < d) d = dist[idx - 1] + 3;
-        if (y > 0 && dist[idx - w] + 3 < d) d = dist[idx - w] + 3;
-        if (x > 0 && y > 0 && dist[idx - w - 1] + 4 < d) d = dist[idx - w - 1] + 4;
-        if (x + 1 < w && y > 0 && dist[idx - w + 1] + 4 < d) d = dist[idx - w + 1] + 4;
-        dist[idx] = d;
-      }
-    }
-    for (let y = h - 1; y >= 0; y--) {
-      for (let x = w - 1; x >= 0; x--) {
-        const idx = y * w + x;
-        if (!dist[idx]) continue;
-        let d = dist[idx];
-        if (x + 1 < w && dist[idx + 1] + 3 < d) d = dist[idx + 1] + 3;
-        if (y + 1 < h && dist[idx + w] + 3 < d) d = dist[idx + w] + 3;
-        if (x + 1 < w && y + 1 < h && dist[idx + w + 1] + 4 < d) d = dist[idx + w + 1] + 4;
-        if (x > 0 && y + 1 < h && dist[idx + w - 1] + 4 < d) d = dist[idx + w - 1] + 4;
-        dist[idx] = d;
-        if (d > maxDist) maxDist = d;
-      }
-    }
-
-    const mask = new Uint8Array(w * h);
-    const thresh = Math.max(5, Math.round((wallUnits / step) * 3));
-    if (effect === 'outline') {
-      for (let i = 0; i < w * h; i++) if (dist[i] > 0 && dist[i] <= thresh) mask[i] = 1;
-    } else {
-      // 'inline': bold architectural dual-rail walls enclosing a crisp carved central inline slit (zero intersection confetti)
-      const railThresh = Math.max(7, Math.round((wallUnits * 0.92 / step) * 3));
-      for (let i = 0; i < w * h; i++) {
-        if (dist[i] > 0 && dist[i] <= railThresh) mask[i] = 1;
-      }
-    }
-
-    // Directed boundary edge tracer (CW around filled 1s, CCW around interior 0 holes!)
+  // Shared directed boundary edge tracer (CW around filled 1s, CCW around interior 0 holes)
+  function traceMaskContours(mask, x0, y0, w, h, step, minArea = 2.5) {
     const adj = new Map();
     const keyOf = (vx, vy) => (vy << 10) | vx;
     const addEdge = (x1, y1, x2, y2) => {
@@ -259,7 +204,6 @@
           raw.push([x0 + cx * step, y0 + cy * step]);
           const l = adj.get(keyOf(cx, cy));
           if (!l || !l.length) break;
-          // Prefer right-hand turn to keep touching checkerboard corners separate
           const prev = raw.length >= 2 ? raw[raw.length - 2] : raw[0];
           const pdx = Math.sign(raw[raw.length - 1][0] - prev[0]), pdy = Math.sign(raw[raw.length - 1][1] - prev[1]);
           let pickIdx = l.length - 1;
@@ -273,14 +217,88 @@
           cx = chosen[0]; cy = chosen[1];
         }
         if (raw.length < 4) continue;
-        // Remove collinear staircase points, then smooth staircase jaggies with RDP + light corner-preserving smoothing
         const isPos = area(raw) >= 0;
-        let simp = simplifyPts(raw, true, step * 0.78);
-        if (simp.length >= 3 && Math.abs(area(simp)) > 2.5) {
+        const simp = simplifyPts(raw, true, step * 0.78);
+        if (simp.length >= 3 && Math.abs(area(simp)) > minArea) {
           contours.push(orient(simp, isPos));
         }
       }
     }
+    return contours;
+  }
+
+  // Merge overlapping cutout stroke quads into clean non-overlapping negative contours (prevents -1-1=-2 nonzero refill glitches!)
+  function booleanUnionCutouts(polys) {
+    if (!polys.length) return [];
+    const posSrc = polys.map((p) => orient(p.map((pt) => pt.slice()), true));
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const p of posSrc) for (const [x, y] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const step = 0.65;
+    const x0 = Math.floor(minX) - 2, y0 = Math.floor(minY) - 2;
+    const w = Math.min(200, Math.max(4, Math.ceil((maxX - x0 + 2) / step)));
+    const h = Math.min(200, Math.max(4, Math.ceil((maxY - y0 + 2) / step)));
+    const mask = rasterizeMask(posSrc, x0, y0, w, h, step);
+    const merged = traceMaskContours(mask, x0, y0, w, h, step, 1.5);
+    return merged.map((c) => orient(c, area(c) < 0));
+  }
+
+  function unionEffectPolys(polys, effect, wallUnits = 2.4) {
+    if (!polys.length || (effect !== 'outline' && effect !== 'inline')) return polys;
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const p of polys) for (const [x, y] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const step = 0.65;
+    const x0 = Math.floor(minX) - 3, y0 = Math.floor(minY) - 3;
+    const w = Math.min(280, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
+    const h = Math.min(240, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
+    const grid = rasterizeMask(polys, x0, y0, w, h, step);
+
+    // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step)
+    const INF = 30000;
+    const dist = new Uint16Array(w * h);
+    for (let i = 0; i < w * h; i++) dist[i] = grid[i] ? INF : 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (!dist[idx]) continue;
+        let d = dist[idx];
+        if (x > 0 && dist[idx - 1] + 3 < d) d = dist[idx - 1] + 3;
+        if (y > 0 && dist[idx - w] + 3 < d) d = dist[idx - w] + 3;
+        if (x > 0 && y > 0 && dist[idx - w - 1] + 4 < d) d = dist[idx - w - 1] + 4;
+        if (x + 1 < w && y > 0 && dist[idx - w + 1] + 4 < d) d = dist[idx - w + 1] + 4;
+        dist[idx] = d;
+      }
+    }
+    for (let y = h - 1; y >= 0; y--) {
+      for (let x = w - 1; x >= 0; x--) {
+        const idx = y * w + x;
+        if (!dist[idx]) continue;
+        let d = dist[idx];
+        if (x + 1 < w && dist[idx + 1] + 3 < d) d = dist[idx + 1] + 3;
+        if (y + 1 < h && dist[idx + w] + 3 < d) d = dist[idx + w] + 3;
+        if (x + 1 < w && y + 1 < h && dist[idx + w + 1] + 4 < d) d = dist[idx + w + 1] + 4;
+        if (x > 0 && y + 1 < h && dist[idx + w - 1] + 4 < d) d = dist[idx + w - 1] + 4;
+        dist[idx] = d;
+      }
+    }
+
+    const mask = new Uint8Array(w * h);
+    const thresh = Math.max(5, Math.round((wallUnits / step) * 3));
+    if (effect === 'outline') {
+      for (let i = 0; i < w * h; i++) if (dist[i] > 0 && dist[i] <= thresh) mask[i] = 1;
+    } else {
+      const railThresh = Math.max(7, Math.round((wallUnits * 0.92 / step) * 3));
+      for (let i = 0; i < w * h; i++) {
+        if (dist[i] > 0 && dist[i] <= railThresh) mask[i] = 1;
+      }
+    }
+
+    const contours = traceMaskContours(mask, x0, y0, w, h, step, 2.5);
     return contours.length ? contours : polys;
   }
 
@@ -2139,6 +2157,8 @@
     // Step 2: Render each item into Primary (`priPolys`) and Secondary (`secPolys`) layers
     const priPolys = [];
     const secPolys = [];
+    const priCutouts = [];
+    const secCutouts = [];
     const pStyle = st.partStyle || 'unified';
     const dashMode = st.strokeDash || 'solid';
     let canUseExactSvg = allPathsOnly && rawSolidSvgD.length === icon.s.length &&
@@ -2286,15 +2306,21 @@
           const sPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
           targetArr.push(orient(sPts, true));
         } else {
-          const pol = (isSolid && it.isCutoutInSolid) ? false : true;
+          const isCut = isSolid && it.isCutoutInSolid;
           const sp = strokeHelper(pts, it.closed, effW);
-          for (const p of sp) targetArr.push(orient(p, pol));
-          if (isSolid && it.isCutoutInSolid && it.closed && pts.length >= 3) {
-            targetArr.push(orient(pts, false));
+          if (isCut) {
+            const cutArr = itemLayer[idx] === 'sec' ? secCutouts : priCutouts;
+            for (const p of sp) cutArr.push(p);
+            if (it.closed && pts.length >= 3) cutArr.push(pts);
+          } else {
+            for (const p of sp) targetArr.push(orient(p, true));
           }
         }
       }
     }
+
+    if (priCutouts.length) priPolys.push(...booleanUnionCutouts(priCutouts));
+    if (secCutouts.length) secPolys.push(...booleanUnionCutouts(secCutouts));
 
     // Fallback for single-part icons in Duotone / Two-Color mode: frame a bold primary rim around a glowing secondary core!
     if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priPolys.length > 0) {
