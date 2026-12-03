@@ -38,6 +38,7 @@
     if (font.tables) {
       if (font.tables.os2) {
         font.tables.os2.usWeightClass = wClass;
+        font.tables.os2.usWidthClass = m.widthClass || 5;
         let fsSel = 0;
         if (isItalic) fsSel |= 0x01;
         if (isBold) fsSel |= 0x20;
@@ -77,38 +78,51 @@
     return makeFont(family, list, meta);
   }
 
-  // Build family across selected weights (default all 9) and optional true Italics.
-  // opts: { weights: [400, 700, ...], includeItalics: true/false }
+  // Build family across selected widths (default [5=Normal]), weights (default all 9) and optional true Italics.
+  // opts: { widths: [3, 5, ...], weights: [400, 700, ...], includeItalics: true/false }
   function buildFamily(family, glyphs, style, meta, opts) {
     const o = opts || {};
+    const allWidths = C.WIDTH_CLASSES || [{ n: 5, id: 'normal', css: 'normal', name: 'Normal', mult: 1 }];
+    const selectedWidths = Array.isArray(o.widths) && o.widths.length
+      ? allWidths.filter((wd) => o.widths.includes(wd.n))
+      : allWidths.filter((wd) => wd.n === 5);
+    const widthList = selectedWidths.length ? selectedWidths : [allWidths.find((wd) => wd.n === 5) || allWidths[0]];
     const selectedWeights = Array.isArray(o.weights) && o.weights.length
       ? C.WEIGHT_CLASSES.filter((wc) => o.weights.includes(wc.n))
       : C.WEIGHT_CLASSES;
     const includeItalics = Boolean(o.includeItalics);
+    const baseWScale = (style && style.widthScale) || 1;
     const out = [];
-    for (const wc of selectedWeights) {
-      out.push({
-        cls: wc,
-        italic: false,
-        font: buildTypeface(
-          family,
-          glyphs,
-          Object.assign({}, style, { weight: wc.w, italic: false }),
-          Object.assign({}, meta, { styleName: wc.name, weightClass: wc.n, italic: false })
-        ),
-      });
-      if (includeItalics) {
-        const itStyleName = wc.n === 400 ? 'Italic' : `${wc.name} Italic`;
+    for (const wd of widthList) {
+      const wdPrefix = wd.n === 5 ? '' : wd.name + ' ';
+      const effWScale = Math.max(0.45, Math.min(1.8, baseWScale * wd.mult));
+      for (const wc of selectedWeights) {
+        const regName = wc.n === 400 && wd.n !== 5 ? wd.name : `${wdPrefix}${wc.name}`;
         out.push({
           cls: wc,
-          italic: true,
+          width: wd,
+          italic: false,
           font: buildTypeface(
             family,
             glyphs,
-            Object.assign({}, style, { weight: wc.w, italic: true }),
-            Object.assign({}, meta, { styleName: itStyleName, weightClass: wc.n, italic: true, italicAngle: (style && style.italicAngle) || 12 })
+            Object.assign({}, style, { weight: wc.w, widthScale: effWScale, italic: false }),
+            Object.assign({}, meta, { styleName: regName, weightClass: wc.n, widthClass: wd.n, italic: false })
           ),
         });
+        if (includeItalics) {
+          const itStyleName = wc.n === 400 ? `${wdPrefix}Italic` : `${wdPrefix}${wc.name} Italic`;
+          out.push({
+            cls: wc,
+            width: wd,
+            italic: true,
+            font: buildTypeface(
+              family,
+              glyphs,
+              Object.assign({}, style, { weight: wc.w, widthScale: effWScale, italic: true }),
+              Object.assign({}, meta, { styleName: itStyleName, weightClass: wc.n, widthClass: wd.n, italic: true, italicAngle: (style && style.italicAngle) || 12 })
+            ),
+          });
+        }
       }
     }
     return out;
@@ -162,9 +176,10 @@
     return `/* Iris kit (${fileLabel}) - add <script src="iris-kit.js"></script> and use <i class="iris iris-NAME"></i> */\n(function(){var s=document.createElement("style");s.setAttribute("data-iris","");s.textContent=${JSON.stringify(inline)};(document.head||document.documentElement).appendChild(s);})();\n`;
   }
 
-  const fileOf = (slugName, wc, italic = false) => {
-    if (italic) return wc.n === 400 ? `${slugName}-Italic.otf` : `${slugName}-${wc.name}Italic.otf`;
-    return `${slugName}-${wc.name}.otf`;
+  const fileOf = (slugName, wc, italic = false, wd = null) => {
+    const wp = wd && wd.n !== 5 ? `${wd.name}-` : '';
+    if (italic) return wc.n === 400 ? `${slugName}-${wp}Italic.otf` : `${slugName}-${wp}${wc.name}Italic.otf`;
+    return `${slugName}-${wp}${wc.name}.otf`;
   };
 
   function typeCss(family, slugName, entries) {
@@ -172,8 +187,9 @@
     let css = `/* ${family}: usage <link rel="stylesheet" href="${slugName}.css"> then class="${slugName}" */\n`;
     for (const item of entries) {
       const wc = item.cls || item;
+      const wd = item.width || { n: 5, css: 'normal', name: 'Normal' };
       const isIt = Boolean(item.italic);
-      css += `@font-face{font-family:${safeFam};src:url("${fileOf(slugName, wc, isIt)}") format("opentype");font-weight:${wc.n};font-style:${isIt ? 'italic' : 'normal'};font-display:swap}\n`;
+      css += `@font-face{font-family:${safeFam};src:url("${fileOf(slugName, wc, isIt, wd)}") format("opentype");font-weight:${wc.n};font-stretch:${wd.css};font-style:${isIt ? 'italic' : 'normal'};font-display:swap}\n`;
     }
     return css + `.${slugName}{font-family:${safeFam},sans-serif}\n`;
   }
@@ -181,8 +197,9 @@
   function typeKitJs(family, slugName, fam) {
     const safeFam = JSON.stringify(family);
     let css = '';
-    for (const { cls, italic, font } of fam) {
-      css += `@font-face{font-family:${safeFam};src:url(data:font/otf;base64,${b64(font.toArrayBuffer())}) format("opentype");font-weight:${cls.n};font-style:${italic ? 'italic' : 'normal'};font-display:swap}`;
+    for (const { cls, width, italic, font } of fam) {
+      const wd = width || { css: 'normal' };
+      css += `@font-face{font-family:${safeFam};src:url(data:font/otf;base64,${b64(font.toArrayBuffer())}) format("opentype");font-weight:${cls.n};font-stretch:${wd.css};font-style:${italic ? 'italic' : 'normal'};font-display:swap}`;
     }
     css += `.${slugName}{font-family:${safeFam},sans-serif}`;
     return `/* ${family} kit - add <script src="${slugName}-kit.js"></script>, then class="${slugName}" */\n(function(){var s=document.createElement("style");s.textContent=${JSON.stringify(css)};(document.head||document.documentElement).appendChild(s);})();\n`;
@@ -238,8 +255,10 @@
       : [100, 200, 300, 400, 500, 600, 700, 800, 900].map((n) => ({ cls: { n, name: '' }, italic: false }));
     return `<!doctype html><meta charset="utf-8"><title>${family} specimen</title><link rel="stylesheet" href="${slug(family)}.css">\n<body class="${slug(family)}" style="padding:28px;max-width:1100px;margin:auto">\n<h1 style="font-size:64px;font-weight:400;margin:0 0 12px">${family}</h1>\n${entries.map((e) => {
       const w = e.cls ? e.cls.n : e;
+      const wd = e.width || { n: 5, css: 'normal', name: '' };
       const it = Boolean(e.italic);
-      return `<p style="font-size:28px;margin:8px 0;font-weight:${w};font-style:${it ? 'italic' : 'normal'}"><span style="font:12px monospace;opacity:.6;display:inline-block;width:90px">${w}${it ? ' italic' : ''}</span> Hamburgefonstiv ABCDEFG abcdefg 0123456789</p>`;
+      const wLbl = wd.n !== 5 ? wd.name + ' ' : '';
+      return `<p style="font-size:28px;margin:8px 0;font-weight:${w};font-stretch:${wd.css};font-style:${it ? 'italic' : 'normal'}"><span style="font:12px monospace;opacity:.6;display:inline-block;width:170px">${wLbl}${w}${it ? ' italic' : ''}</span> Hamburgefonstiv ABCDEFG abcdefg 0123456789</p>`;
     }).join('\n')}</body>`;
   }
 

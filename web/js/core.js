@@ -252,10 +252,10 @@
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
-    const step = 0.65;
+    const step = 0.42;
     const x0 = Math.floor(minX) - 3, y0 = Math.floor(minY) - 3;
-    const w = Math.min(280, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
-    const h = Math.min(240, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
+    const w = Math.min(360, Math.max(4, Math.ceil((maxX - x0 + 3) / step)));
+    const h = Math.min(320, Math.max(4, Math.ceil((maxY - y0 + 3) / step)));
     const grid = rasterizeMask(polys, x0, y0, w, h, step);
 
     // 2-pass Chamfer (3,4) interior distance transform (3 = 1 grid step)
@@ -878,7 +878,7 @@
         [v[0] + n2[0] * h, v[1] + n2[1] * h], [v[0] - n2[0] * h, v[1] - n2[1] * h],
       ]);
       if (bevelHull.length >= 3) out.push(orient(bevelHull, true));
-      if (join === 'miter' && turn < 155) {
+      if (join === 'miter' && turn < 108) {
         const s = cr > 0 ? -1 : 1;
         const o1x = s * n1[0], o1y = s * n1[1];
         const o2x = s * n2[0], o2y = s * n2[1];
@@ -887,7 +887,7 @@
         if (bl > 1e-4) {
           bx /= bl; by /= bl;
           const cosHalf = bx * o1x + by * o1y;
-          if (cosHalf > 0.26) {
+          if (cosHalf >= 0.58) {
             const mLen = h / cosHalf;
             const mx = v[0] + bx * mLen, my = v[1] + by * mLen;
             out.push(orient([v, [v[0] + o1x * h, v[1] + o1y * h], [mx, my], [v[0] + o2x * h, v[1] + o2y * h]], true));
@@ -946,6 +946,15 @@
     { n: 700, name: 'Bold', w: 14.5 }, { n: 800, name: 'ExtraBold', w: 17 }, { n: 900, name: 'Black', w: 20 },
   ];
 
+  const WIDTH_CLASSES = [
+    { n: 2, id: 'extra-condensed', css: 'extra-condensed', name: 'ExtraCondensed', label: 'Extra Narrow (70%)', mult: 0.70 },
+    { n: 3, id: 'condensed', css: 'condensed', name: 'Condensed', label: 'Narrow / Condensed (78%)', mult: 0.78 },
+    { n: 4, id: 'semi-condensed', css: 'semi-condensed', name: 'SemiCondensed', label: 'Semi-Narrow (88%)', mult: 0.88 },
+    { n: 5, id: 'normal', css: 'normal', name: 'Normal', label: 'Normal (100%)', mult: 1.00 },
+    { n: 6, id: 'semi-expanded', css: 'semi-expanded', name: 'SemiExpanded', label: 'Semi-Wide (112%)', mult: 1.12 },
+    { n: 7, id: 'expanded', css: 'expanded', name: 'Expanded', label: 'Wide / Expanded (125%)', mult: 1.25 },
+  ];
+
   const withDefaults = (s) => Object.assign({}, DEFAULT_STYLE, s || {});
 
   // ---------- anatomical serif polygon builders ----------
@@ -973,8 +982,9 @@
     }
 
     if (style === 'diamond' && (kind.startsWith('foot') || kind.startsWith('cap') || kind === 'head-left')) {
-      const dw = hw * 1.45, dh = Math.max(3, stemW * 0.6);
-      const cy = kind.startsWith('foot') ? y - dh * 0.45 : y + dh * 0.45;
+      const dw = hw + ext * 0.48;
+      const dh = Math.min(stemW * 0.44, Math.max(2.0, ext * 0.34));
+      const cy = kind.startsWith('foot') ? y - dh * 0.65 : y + dh * 0.65;
       return [orient([[x, cy - dh], [x + dw, cy], [x, cy + dh], [x - dw, cy]], true)];
     }
 
@@ -992,11 +1002,33 @@
         ], true)];
       }
       if (kind === 'arc-beak') {
+        if (style === 'slab' || style === 'rounded-slab') {
+          const sx = Math.max(1.8, ft * 0.95);
+          const upH = Math.max(horizW * 0.42, bLen * 0.32);
+          const dnH = bLen * 0.62;
+          const ps = [orient([
+            [x - sx * 0.55, y - upH],
+            [x + sx * 0.45, y - upH],
+            [x + sx * 0.45, y + dnH],
+            [x - sx * 0.55, y + dnH],
+          ], true)];
+          if (style === 'rounded-slab') {
+            const rr = Math.min(sx * 0.45, 2.1);
+            ps.push(orient(circle(x - sx * 0.05, y - upH + rr * 0.3, rr, 12), true));
+            ps.push(orient(circle(x - sx * 0.05, y + dnH - rr * 0.3, rr, 12), true));
+          }
+          return ps;
+        }
+        const yTopB = y - Math.min(horizW * 0.45, 2.8);
+        const yBotB = y + bLen * 0.85;
+        const xR = x + Math.max(1.8, bThick * 0.45);
+        const xL = x - Math.max(1.8, bThick * 0.72);
         return [orient([
-          [x + bThick * 0.4, y - bLen * 0.85],
-          [x + bThick * 0.5, y + bLen * 0.35],
-          [x - bThick * 0.9, y + bLen * 0.1],
-          [x - bThick * 0.5, y - bLen * 0.45],
+          [xR, yTopB],
+          [xR, yBotB],
+          [x + bThick * 0.05, yBotB],
+          [xL, y + horizW * 0.25],
+          [xL, yTopB + 0.5],
         ], true)];
       }
       // Curved/angled bracketed beak at arm tip
@@ -1021,8 +1053,10 @@
       const leftX = x - hw - ext * 0.95;
       const rightX = x + hw;
       if (style === 'hairline' || style === 'slab' || style === 'rounded-slab') {
-        const ps = [orient([[leftX, y], [rightX, y], [rightX, y + ft], [leftX, y + ft]], true)];
-        if (style === 'rounded-slab') ps.push(orient(circle(leftX, y + ft / 2, ft / 2, 14), true));
+        const rr = style === 'rounded-slab' ? Math.min(ft / 2, 2.2) : 0;
+        const rxIn = leftX + rr;
+        const ps = [orient([[rxIn, y], [rightX, y], [rightX, y + ft], [rxIn, y + ft]], true)];
+        if (rr > 0.2) ps.push(orient(circle(rxIn, y + ft / 2, ft / 2, 14), true));
         return ps;
       }
       // Sloped Times/Garamond flag wedge
@@ -1057,16 +1091,20 @@
     // Standard top (cap-both, cap-left, cap-right) or bottom (foot-both, foot-compact, foot-left, foot-right)
     const isFoot = kind.startsWith('foot');
     const dir = isFoot ? -1 : 1; // +dir goes inward along stem from outer guide y
+    const sy = anchor.throatOffset ? y - horizW * 0.36 : y;
     const hasLeft = kind !== 'cap-right' && kind !== 'foot-right';
     const hasRight = kind !== 'cap-left' && kind !== 'foot-left';
     const lx = hasLeft ? x - hw - ext : x - hw;
     const rx = hasRight ? x + hw + ext : x + hw;
 
     if (brH <= 0.1) {
-      const ps = [orient([[lx, y], [rx, y], [rx, y + dir * ft], [lx, y + dir * ft]], true)];
-      if (style === 'rounded-slab') {
-        if (hasLeft) ps.push(orient(circle(lx, y + (dir * ft) / 2, ft / 2, 14), true));
-        if (hasRight) ps.push(orient(circle(rx, y + (dir * ft) / 2, ft / 2, 14), true));
+      const rr = style === 'rounded-slab' ? Math.min(ft / 2, ext * 0.55, 2.2) : 0;
+      const lxIn = hasLeft ? lx + rr : lx;
+      const rxIn = hasRight ? rx - rr : rx;
+      const ps = [orient([[lxIn, sy], [rxIn, sy], [rxIn, sy + dir * ft], [lxIn, sy + dir * ft]], true)];
+      if (rr > 0.2) {
+        if (hasLeft) ps.push(orient(circle(lxIn, sy + (dir * ft) / 2, ft / 2, 14), true));
+        if (hasRight) ps.push(orient(circle(rxIn, sy + (dir * ft) / 2, ft / 2, 14), true));
       }
       return ps;
     }
@@ -1075,37 +1113,36 @@
     const pts = [];
     // Walk outer baseline/capline from lx to rx (with subtle cupped arch on 'wedge')
     if (style === 'wedge') {
-      pts.push([lx, y], [(lx + rx) / 2, y + dir * (ft * 0.28)], [rx, y]);
+      pts.push([lx, sy], [(lx + rx) / 2, sy + dir * (ft * 0.28)], [rx, sy]);
     } else {
-      pts.push([lx, y], [rx, y]);
+      pts.push([lx, sy], [rx, sy]);
     }
-    // Right inner bracket curve from [rx, y + dir*ft] to [x + hw, y + dir*(ft + brH)]
+    // Right inner bracket curve from [rx, sy + dir*ft] to [x + hw, sy + dir*(ft + brH)]
     if (hasRight) {
-      pts.push([rx, y + dir * ft]);
+      pts.push([rx, sy + dir * ft]);
       const steps = 5;
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
-        // Quadratic Bezier: P0=(rx, y+dir*ft), P1=(x+hw + ext*0.18, y+dir*(ft + brH*0.12)), P2=(x+hw, y+dir*(ft+brH))
         const u = 1 - t;
         const px = u * u * rx + 2 * u * t * (x + hw + ext * 0.16) + t * t * (x + hw);
-        const py = u * u * (y + dir * ft) + 2 * u * t * (y + dir * (ft + brH * 0.14)) + t * t * (y + dir * (ft + brH));
+        const py = u * u * (sy + dir * ft) + 2 * u * t * (sy + dir * (ft + brH * 0.14)) + t * t * (sy + dir * (ft + brH));
         pts.push([px, py]);
       }
     } else {
-      pts.push([rx, y + dir * (ft + brH * 0.5)]);
+      pts.push([rx, sy + dir * (ft + brH * 0.5)]);
     }
-    // Left inner bracket curve from [x - hw, y + dir*(ft + brH)] to [lx, y + dir*ft]
+    // Left inner bracket curve from [x - hw, sy + dir*(ft + brH)] to [lx, sy + dir*ft]
     if (hasLeft) {
       const steps = 5;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const u = 1 - t;
         const px = u * u * (x - hw) + 2 * u * t * (x - hw - ext * 0.16) + t * t * lx;
-        const py = u * u * (y + dir * (ft + brH)) + 2 * u * t * (y + dir * (ft + brH * 0.14)) + t * t * (y + dir * ft);
+        const py = u * u * (sy + dir * (ft + brH)) + 2 * u * t * (sy + dir * (ft + brH * 0.14)) + t * t * (sy + dir * ft);
         pts.push([px, py]);
       }
     } else {
-      pts.push([lx, y + dir * (ft + brH * 0.5)]);
+      pts.push([lx, sy + dir * (ft + brH * 0.5)]);
     }
     return [orient(pts, true)];
   }
@@ -1354,7 +1391,7 @@
           add(vx < 32 ? 'cap-left' : 'cap-right', vx < 32 ? 'Top-left serif' : 'Top-right serif', vx, vy, { si, endIdx: k, guideDir: -1 });
         }
         if ((ch === 'G' || ch === 'Ѓ') && vy > yTopCap + 16 && vy < yBase - 14 && vx > 42) {
-          add('cap-both', 'Throat serif', vx, vy);
+          add('cap-right', 'Throat serif', vx, vy, { compactScale: 0.62, throatOffset: true });
         }
       }
     });
@@ -1696,11 +1733,10 @@
             segW = (dx > 0 && dy > 0) ? wBase : thinDiagW;
           }
           polys.push(...strokePolys([p0, p1], false, segW, effCap, effJoin));
-          // Clean vertex bridge at thin-thick apexes (A, M, N, V, W)
+          // Clean fitted bridge at thin-thick apexes (A, M, N, V, W) without protruding corner rectangles
           if (segIdx > 0) {
-            const apexR = Math.min(wBase, thinDiagW) * 0.48;
+            const apexR = Math.min(wBase, thinDiagW) * 0.45;
             if (effJoin === 'round') polys.push(orient(circle(p0[0], p0[1], apexR, 14), true));
-            else polys.push(orient([[p0[0] - apexR, p0[1] - apexR * 0.6], [p0[0] + apexR, p0[1] - apexR * 0.6], [p0[0] + apexR, p0[1] + apexR * 0.6], [p0[0] - apexR, p0[1] + apexR * 0.6]], true));
           }
         }
         // Record local endpoint stem thickness on matching anchors so thin legs get delicate serifs!
@@ -1734,8 +1770,10 @@
       }
     }
 
-    // Add active serifs, beaks, ball terminals, or Optima/Cinzel stem flares!
-    const serifMonoScale = st.monospace ? Math.min(0.88, ws * 0.85) : 1;
+    // Add active serifs, beaks, ball terminals, or Optima/Cinzel stem flares! Scale serifs proportionally for narrow condensed & small-cap widths.
+    const serifMonoScale = (st.monospace
+      ? Math.min(0.88, ws * 0.85)
+      : Math.min(1.12, Math.max(0.58, 0.24 + 0.76 * ws))) * (isSmallCap ? 0.72 : 1);
     const uiAnchors = [];
     for (const a of rawAnchors) {
       const defaultOn = a.kind === 'ball'
@@ -1771,38 +1809,24 @@
       }
     }
 
-    // Star Wars / Galactic horizontal terminal ligature spurs (spurBar > 0 or sciFiMode === 'galactic')
-    const effSpur = Math.max(st.spurBar || 0, st.sciFiMode === 'galactic' ? 9.5 : 0);
+    // Star Wars / Galactic horizontal terminal ligature spurs (spurBar > 0 or sciFiMode === 'galactic'):
+    // Extend ONLY genuine horizontal arms/caps flush along cap/baseline (never slap boxes onto diagonal feet or vertical backs!)
+    const effSpur = Math.max(st.spurBar || 0, st.sciFiMode === 'galactic' ? 7.5 : 0);
     if (effSpur > 0.2 && !isScript && !isHandwritten) {
       const barH = Math.max(2.2, horizW);
       const topOuter = yTopCap - horizW * 0.5;
       const botOuter = BASELINE + horizW * 0.5;
       const gwScaled = effGw * ws + monoShiftX;
-      const wing = Math.min(5.5, effSpur * 0.45);
+      const wing = Math.min(5.2, effSpur * 0.48) * Math.min(1.1, Math.max(0.55, ws));
       const addBar = (x1, y1, x2, y2) => {
         if (x2 > x1 + 0.5 && y2 > y1 + 0.5) {
           polys.push(orient([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], true));
         }
       };
-      // S, C, G, E, F, Z: crisp Star Jedi cap & base horizontal rails (cleanly flush without diagonal collision!)
-      if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.58, topOuter, gwScaled - 3 + wing, topOuter + barH);
-      if (baseCh === 'T' || baseCh === 'Z' || baseCh === '7') addBar(3 - wing * 0.75, topOuter, gwScaled * 0.42, topOuter + barH);
-      if (baseCh === 'S') addBar(3 - wing * 0.75, botOuter - barH, gwScaled * 0.46, botOuter);
-      if (baseCh === 'E' || baseCh === 'L' || baseCh === '2') addBar(gwScaled * 0.55, botOuter - barH, gwScaled - 3 + wing, botOuter);
-      if (baseCh === 'R' || baseCh === 'K' || baseCh === 'B') {
-        addBar(4 - wing * 0.55, topOuter, 21 * ws, topOuter + barH);
-        addBar(4 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
-        if (baseCh !== 'B') addBar(gwScaled * 0.62, botOuter - barH, gwScaled - 3 + wing, botOuter);
-      } else if (baseCh === 'A') {
-        addBar(5 - wing * 0.55, botOuter - barH, 21 * ws, botOuter);
-        addBar(gwScaled - 21 * ws, botOuter - barH, gwScaled - 5 + wing * 0.55, botOuter);
-      } else if (baseCh === 'W' || baseCh === 'V' || baseCh === 'Y' || baseCh === 'X') {
-        addBar(5 - wing * 0.45, topOuter, 20 * ws, topOuter + barH);
-        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 5 + wing * 0.45, topOuter + barH);
-      } else if (baseCh === 'M' || baseCh === 'N' || baseCh === 'H') {
-        addBar(5 - wing * 0.45, botOuter - barH, 20 * ws, botOuter);
-        addBar(gwScaled - 20 * ws, topOuter, gwScaled - 5 + wing * 0.45, topOuter + barH);
-      }
+      if ('SCGEFTZ'.includes(baseCh)) addBar(gwScaled * 0.62, topOuter, gwScaled - 3 * ws + wing, topOuter + barH);
+      if (baseCh === 'T' || baseCh === 'Z' || baseCh === '7') addBar(3 * ws - wing * 0.75, topOuter, gwScaled * 0.38, topOuter + barH);
+      if (baseCh === 'S') addBar(3 * ws - wing * 0.75, botOuter - barH, gwScaled * 0.42, botOuter);
+      if (baseCh === 'E' || baseCh === 'L' || baseCh === 'Z' || baseCh === '2') addBar(gwScaled * 0.58, botOuter - barH, gwScaled - 3 * ws + wing, botOuter);
     }
 
     // Vertical wedge / perspective taper (Star Wars crawl perspective, Superhero top-flare, 70s Groovy bell-bottom!)
@@ -2524,7 +2548,7 @@
   }
 
   return {
-    DEFAULT_STYLE, WEIGHT_CLASSES, GUIDES, withDefaults, expand, parseSvgPath, strokePolys,
+    DEFAULT_STYLE, WEIGHT_CLASSES, WIDTH_CLASSES, GUIDES, withDefaults, expand, parseSvgPath, strokePolys,
     glyphPolys, textPolys, glyphScript, filterGlyphsByScripts,
     isBrandIcon, iconPolys, composeSvg, pathD, toFontContours, orient, area,
   };

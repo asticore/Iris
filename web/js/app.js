@@ -57,7 +57,7 @@
     { k: 'stressAngle', l: 'Pen angle', t: 'range', min: -35, max: 45, step: 1 },
     { k: 'reverseContrast', l: 'Reverse contrast', t: 'check' },
     { k: 'weightScale', l: 'Weight scale', t: 'range', min: 0.65, max: 1.35, step: 0.03 },
-    { k: 'widthScale', l: 'Width', t: 'range', min: 0.6, max: 1.5, step: 0.02 },
+    { k: 'widthScale', l: 'Width', t: 'range', min: 0.5, max: 1.5, step: 0.02 },
     { k: 'roundness', l: 'Bowl roundness', t: 'range', min: 0.75, max: 1.3, step: 0.02 },
     { k: 'aperture', l: 'Apertures', t: 'select', o: ['auto', 'closed', 'semi', 'open'] },
     { k: 'xHeightScale', l: 'X-height', t: 'range', min: 0.85, max: 1.45, step: 0.02 },
@@ -181,13 +181,13 @@
       label: 'Pop Culture, Sci-Fi & Cinema',
       presets: {
         'Star Wars — Logo Hollow': {
-          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 8.5,
-          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.34, crossbarShift: 2,
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 7.5, contrast: 0,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.28, crossbarShift: 2,
           widthScale: 1.15, xHeightScale: 1.25, spacing: 2, weightScale: 1.24,
         },
         'Star Wars — Logo Solid (Star Jedi)': {
-          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'solid', allCaps: true, spurBar: 8.5,
-          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.34, crossbarShift: 2,
+          archetype: 'geometric', sciFiMode: 'galactic', glyphEffect: 'solid', allCaps: true, spurBar: 7.5, contrast: 0,
+          serif: false, cap: 'butt', join: 'miter', cornerChamfer: 0.28, crossbarShift: 2,
           widthScale: 1.15, xHeightScale: 1.25, spacing: 2, weightScale: 1.24,
         },
         'Star Wars — Crawl Perspective': {
@@ -215,7 +215,7 @@
           serif: false, cap: 'butt', join: 'miter', rStyle: 'straight', zeroStyle: 'slashed', widthScale: 1.06, spacing: 2, weightScale: 1.12,
         },
         'Stranger Things (Benguiat)': {
-          archetype: 'serif', glyphEffect: 'outline', topBar: 'overline', serif: true, serifStyle: 'wedge',
+          archetype: 'serif', glyphEffect: 'outline', topBar: 'none', serif: true, serifStyle: 'wedge',
           contrast: 0.40, stressAngle: -10, crossbarShift: -4, cap: 'butt', join: 'miter', serifLen: 9.2, serifThick: 0.62,
           widthScale: 1.02, roundness: 1.06, xHeightScale: 1.18, spacing: 1, weightScale: 1.32,
         },
@@ -258,8 +258,8 @@
           widthScale: 0.84, roundness: 0.92, xHeightScale: 1.36, ascenderScale: 1.12, spacing: 0, weightScale: 1.34,
         },
         '70s Groovy / Disco Bell-Bottom': {
-          archetype: 'serif', serif: true, serifStyle: 'rounded-slab', reverseContrast: true, contrast: 0.44, taper: -0.18,
-          serifLen: 6.0, serifThick: 0.9, terminalBalls: 'ball', cap: 'round', join: 'round', roundness: 1.16, aperture: 'semi',
+          archetype: 'serif', serif: true, serifStyle: 'bracketed', reverseContrast: true, contrast: 0.44, taper: -0.18,
+          serifLen: 4.5, serifThick: 0.45, bracketSize: 1.0, terminalBalls: 'ball', cap: 'round', join: 'round', roundness: 1.16, aperture: 'semi',
           widthScale: 1.06, xHeightScale: 1.24, spacing: 1, weightScale: 1.36,
         },
       },
@@ -484,7 +484,7 @@
           aperture: 'closed', tittleStyle: 'square', widthScale: 0.76, xHeightScale: 1.34, spacing: 0, weightScale: 1.14,
         },
         'Unifraktur (Blackletter)': {
-          archetype: 'blackletter', serif: true, serifStyle: 'diamond', tittleStyle: 'diamond', contrast: 0.64, stressAngle: 32,
+          archetype: 'blackletter', serif: false, tittleStyle: 'diamond', contrast: 0.64, stressAngle: 32,
           cap: 'butt', join: 'miter', widthScale: 0.94, xHeightScale: 1.22, spacing: 1, weightScale: 1.12,
         },
         'Stardos (Military Stencil)': {
@@ -596,6 +596,7 @@
       style: Object.assign({}, TYPE_PRESETS['Times New Roman']),
       preset: 'Times New Roman',
       previewWeight: 400,
+      previewWidth: 5,
       previewItalic: false,
       previewMode: 'single', // 'single' | 'waterfall' | 'compare'
       text: 'Iris Hamburgefonstiv\nABCDEFGHIJKLM 0123456789',
@@ -603,6 +604,7 @@
       scriptFilter: '',
       enabledScripts: { latin: true, 'latin-ext': true, cyrillic: true, greek: true },
       exportWeights: [300, 400, 500, 700],
+      exportWidths: [5],
       exportItalics: true,
       glyphOverrides: {},
     },
@@ -688,12 +690,17 @@
     if (!state.icon.style.color) st.color = defaultInkColor();
     return st;
   };
-  const typeStyle = (weightOverride, italicOverride) => {
+  const typeStyle = (weightOverride, italicOverride, widthOverride) => {
     const wNum = weightOverride !== undefined ? weightOverride : +state.type.previewWeight;
     const wc = C.WEIGHT_CLASSES.find((w) => w.n === wNum) || C.WEIGHT_CLASSES[3];
+    const wdNum = widthOverride !== undefined ? widthOverride : (+state.type.previewWidth || 5);
+    const widthClasses = C.WIDTH_CLASSES || [{ n: 5, css: 'normal', name: 'Normal', mult: 1 }];
+    const wd = widthClasses.find((w) => w.n === wdNum) || widthClasses.find((w) => w.n === 5) || widthClasses[0];
     const isIt = italicOverride !== undefined ? italicOverride : Boolean(state.type.previewItalic);
+    const effWScale = Math.max(0.45, Math.min(1.8, (state.type.style.widthScale || 1) * wd.mult));
     return C.withDefaults(Object.assign({}, state.type.style, {
       weight: wc.w,
+      widthScale: effWScale,
       italic: isIt,
       glyphOverrides: state.type.glyphOverrides || {},
       enabledScripts: state.type.enabledScripts,
@@ -732,6 +739,7 @@
         if (entry && entry.overrides) state.type.glyphOverrides = JSON.parse(JSON.stringify(entry.overrides));
         if (entry && entry.enabledScripts) state.type.enabledScripts = Object.assign({}, entry.enabledScripts);
         if (entry && Array.isArray(entry.exportWeights)) state.type.exportWeights = entry.exportWeights.slice();
+        if (entry && Array.isArray(entry.exportWidths)) state.type.exportWidths = entry.exportWidths.slice();
         if (entry && typeof entry.exportItalics === 'boolean') state.type.exportItalics = entry.exportItalics;
       }
       if (entry && entry.family) state.family = entry.family;
@@ -769,6 +777,7 @@
       overrides: Object.assign({}, state.type.glyphOverrides || {}),
       enabledScripts: Object.assign({}, state.type.enabledScripts || {}),
       exportWeights: (state.type.exportWeights || [400, 700]).slice(),
+      exportWidths: (state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5]).slice(),
       exportItalics: Boolean(state.type.exportItalics),
       exportedAt: new Date().toISOString(),
     };
@@ -818,6 +827,7 @@
     if (kind === 'type') {
       if (data.enabledScripts) entry.enabledScripts = Object.assign({}, data.enabledScripts);
       if (Array.isArray(data.exportWeights)) entry.exportWeights = data.exportWeights.slice();
+      if (Array.isArray(data.exportWidths)) entry.exportWidths = data.exportWidths.slice();
       if (typeof data.exportItalics === 'boolean') entry.exportItalics = data.exportItalics;
     }
     if (!state.customPresets) state.customPresets = { icons: {}, type: {} };
@@ -910,7 +920,7 @@
 
     let html = `<fieldset><legend>${isIcons ? `Icon Presets (${totalCount})` : `Font Presets (${totalCount} styles)`}</legend>
       <div class="preset-search-row">
-        <input id="preset-search" type="search" placeholder="${isIcons ? 'Search icon presets (FA, Pixel, Holo)…' : 'Search 60 fonts (Star Wars, Pixel, Serif)…'}" value="${escHtml(presetSearchQuery)}" aria-label="Search presets">
+        <input id="preset-search" type="search" placeholder="${isIcons ? 'Search icon presets (FA, Pixel, Holo)…' : `Search ${totalCount} fonts (Star Wars, Pixel, Serif)…`}" value="${escHtml(presetSearchQuery)}" aria-label="Search presets">
         <button class="b xs" id="reset" title="Reset to preset defaults">Reset</button>
       </div>
       <div class="preset-list" id="preset-list" role="listbox" aria-label="Presets">${listItemsHtml}</div>
@@ -930,8 +940,11 @@
     </fieldset>`;
 
     if (!isIcons) {
-      html += `<fieldset><legend>Preview Weight &amp; Italic</legend>
+      const widthList = C.WIDTH_CLASSES || [{ n: 5, label: 'Normal (100%)' }];
+      const curWd = +state.type.previewWidth || 5;
+      html += `<fieldset><legend>Preview Weight, Width &amp; Italic</legend>
         <div class="row"><label for="pw">Weight</label><select id="pw">${C.WEIGHT_CLASSES.map((w) => `<option value="${w.n}"${w.n === +state.type.previewWeight ? ' selected' : ''}>${w.n} ${w.name}</option>`).join('')}</select></div>
+        <div class="row"><label for="pwd">Width</label><select id="pwd">${widthList.map((wd) => `<option value="${wd.n}"${wd.n === curWd ? ' selected' : ''}>${wd.label}</option>`).join('')}</select></div>
         <div class="row"><label for="pit">Italic style</label><input id="pit" type="checkbox"${state.type.previewItalic ? ' checked' : ''}></div>
       </fieldset>`;
       html += `<fieldset><legend>Languages / Scripts</legend><div class="chk-list">
@@ -1035,6 +1048,7 @@
 
     if (!isIcons) {
       $('#pw').onchange = (e) => { state.type.previewWeight = +e.target.value; refresh(); };
+      if ($('#pwd')) $('#pwd').onchange = (e) => { state.type.previewWidth = +e.target.value; refresh(); };
       $('#pit').onchange = (e) => { state.type.previewItalic = e.target.checked; refresh(); };
       $('#controls').querySelectorAll('[data-script-chk]').forEach((chk) => {
         chk.onchange = () => {
@@ -1247,12 +1261,13 @@
     } else if (pmode === 'compare') {
       const refCss = PRESET_REF_FONTS[state.type.preset] || 'serif';
       const itCss = state.type.previewItalic ? 'italic' : 'normal';
+      const curWd = (C.WIDTH_CLASSES || []).find((w) => w.n === (+state.type.previewWidth || 5)) || { css: 'normal' };
       const curSt = typeStyle();
       const caseCss = curSt.allCaps ? ';text-transform:uppercase' : curSt.smallCaps ? ';font-variant:small-caps' : '';
       const esc = state.type.text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       prevEl.innerHTML = `<div class="cmp-box">
         <div class="msg">System / Browser Reference (${escHtml(state.type.preset)}):</div>
-        <div class="cmp-ref" style="font-family:${refCss};font-weight:${state.type.previewWeight};font-style:${itCss}${caseCss}">${esc}</div>
+        <div class="cmp-ref" style="font-family:${refCss};font-weight:${state.type.previewWeight};font-stretch:${curWd.css};font-style:${itCss}${caseCss}">${esc}</div>
         <div class="msg">Your Tweakable Iris Font:</div>
         ${textSvg()}
       </div>`;
@@ -1482,7 +1497,9 @@
         : '';
 
       const wSel = state.type.exportWeights && state.type.exportWeights.length ? state.type.exportWeights : [400, 700];
-      const fileCount = wSel.length * (state.type.exportItalics ? 2 : 1);
+      const allWidths = C.WIDTH_CLASSES || [{ n: 5, css: 'normal', name: 'Normal', mult: 1 }];
+      const wdSel = state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5];
+      const fileCount = wSel.length * wdSel.length * (state.type.exportItalics ? 2 : 1);
 
       el.innerHTML = `<h3><span>Letter Workbench: <code>${escHtml(ch)}</code></span><button class="b xs" id="ov-reset">Reset '${escHtml(ch)}'</button></h3>
         <div class="big" id="wb-box">${wb.svg}</div>
@@ -1494,6 +1511,14 @@
         ${meta}
         <div class="row"><label>Designer</label><input type="text" id="designer" value="${escHtml(state.designer)}" placeholder="You"></div>
         <div class="row"><label>License</label><input type="text" id="license" value="${escHtml(state.license)}"></div>
+        <h4>Widths (${wdSel.length} selected)</h4>
+        <div class="btns tight" style="margin-bottom:6px">
+          <button class="b xs" data-wdpreset="5">Normal</button>
+          <button class="b xs" data-wdpreset="3">Narrow Only</button>
+          <button class="b xs" data-wdpreset="3,5">Narrow + Normal</button>
+          <button class="b xs" data-wdpreset="3,5,7">Narrow + Normal + Wide</button>
+        </div>
+        <div class="btns" id="wd-pills">${allWidths.map((wd) => `<button class="chip${wdSel.includes(wd.n) ? ' on' : ''}" data-wdn="${wd.n}">${wd.name === 'Normal' ? 'Normal 100%' : wd.name.replace('Condensed', 'Narrow').replace('Expanded', 'Wide') + ' ' + Math.round(wd.mult * 100) + '%'}</button>`).join('')}</div>
         <h4>Weights &amp; Italics (${fileCount} .otf files)</h4>
         <div class="btns tight" style="margin-bottom:6px">
           <button class="b xs" data-wpreset="400,700">Regular + Bold</button>
@@ -1540,6 +1565,23 @@
       if ($('#ov-reset-all')) {
         $('#ov-reset-all').onclick = () => { state.type.glyphOverrides = {}; refresh(); };
       }
+      el.querySelectorAll('[data-wdpreset]').forEach((b) => {
+        b.onclick = () => {
+          state.type.exportWidths = b.dataset.wdpreset.split(',').map(Number);
+          renderInspector();
+          save();
+        };
+      });
+      el.querySelectorAll('[data-wdn]').forEach((b) => {
+        b.onclick = () => {
+          const n = +b.dataset.wdn;
+          const cur = new Set(state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5]);
+          if (cur.has(n) && cur.size > 1) cur.delete(n); else cur.add(n);
+          state.type.exportWidths = Array.from(cur).sort((a, b2) => a - b2);
+          renderInspector();
+          save();
+        };
+      });
       el.querySelectorAll('[data-wpreset]').forEach((b) => {
         b.onclick = () => {
           state.type.exportWeights = b.dataset.wpreset.split(',').map(Number);
@@ -1613,18 +1655,21 @@
     if (a === 'tfont') {
       const pw = typeStyle();
       const wc = C.WEIGHT_CLASSES.find((w) => w.n === +state.type.previewWeight) || C.WEIGHT_CLASSES[3];
+      const wd = (C.WIDTH_CLASSES || []).find((w) => w.n === (+state.type.previewWidth || 5)) || { n: 5, name: 'Normal' };
       const isIt = Boolean(state.type.previewItalic);
-      const sName = isIt ? (wc.n === 400 ? 'Italic' : `${wc.name} Italic`) : wc.name;
-      const font = X.buildTypeface(fam, GLYPHS, pw, Object.assign({}, meta, { styleName: sName, weightClass: wc.n, italic: isIt }));
-      return X.download(X.fileOf(slug, wc, isIt), X.fontBytes(font), 'font/otf');
+      const wp = wd.n === 5 ? '' : wd.name + ' ';
+      const sName = isIt ? (wc.n === 400 ? `${wp}Italic` : `${wp}${wc.name} Italic`) : (wc.n === 400 && wd.n !== 5 ? wd.name : `${wp}${wc.name}`);
+      const font = X.buildTypeface(fam, GLYPHS, pw, Object.assign({}, meta, { styleName: sName, weightClass: wc.n, widthClass: wd.n, italic: isIt }));
+      return X.download(X.fileOf(slug, wc, isIt, wd), X.fontBytes(font), 'font/otf');
     }
 
     const family = X.buildFamily(fam, GLYPHS, base, meta, {
+      widths: state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5],
       weights: state.type.exportWeights,
       includeItalics: state.type.exportItalics,
     });
     const zip = new JSZip();
-    for (const { cls, italic, font } of family) zip.file(X.fileOf(slug, cls, italic), X.fontBytes(font));
+    for (const { cls, width, italic, font } of family) zip.file(X.fileOf(slug, cls, italic, width), X.fontBytes(font));
     zip.file(`${slug}.css`, X.typeCss(fam, slug, family));
     zip.file(`${slug}-kit.js`, X.typeKitJs(fam, slug, family));
     zip.file('demo.html', X.demoHtml('type', fam, family));
