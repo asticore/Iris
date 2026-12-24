@@ -1,12 +1,15 @@
 /* Iris portal UI: 1:1 locked Brands, multi-part FontAwesome-parity Icons, categorized Presets + JSON I/O, and DIY Font Studio */
 (function () {
   'use strict';
-  const C = window.IrisCore, X = window.IrisExport;
+  const C = window.IrisCore, X = window.IrisExport, Lic = window.IrisLicenses;
   const GLYPHS = window.IRIS_GLYPHS || {}, ICONS = window.IRIS_ICONS || {}, CATS = window.IRIS_CATS || [];
   const ALTS = window.IRIS_GLYPH_ALTS || {};
   const $ = (s, el) => (el || document).querySelector(s);
   const KEY = 'iris-state-v4';
   const LEGACY_KEY = 'iris-state-v3';
+
+  const ALL_WEIGHTS = C.WEIGHT_CLASSES.map((w) => w.n);
+  const iconName = window.irisIconName;
 
   // ---------- control schemas ----------
   const ICON_SHAPE = [
@@ -89,6 +92,7 @@
   ];
   const TYPE_FEATURES = [
     { k: 'scriptMode', l: 'Script mode', t: 'select', o: ['none', 'handwritten', 'casual', 'formal'] },
+    { k: 'kerning', l: 'Kerning', t: 'check' },
     { k: 'monospace', l: 'Monospace', t: 'check' },
     { k: 'stencil', l: 'Stencil cuts', t: 'check' },
     { k: 'smallCaps', l: 'Small caps', t: 'check' },
@@ -591,6 +595,9 @@
       cat: '',
       preset: 'FA Classic Regular',
       overrides: {},
+      kit: [], // icons picked for a kit
+      scope: 'all', // what a whole-set export contains: 'all' | 'kit' | 'shown'
+      brands: true, // include brand logos when exporting everything
     },
     type: {
       style: Object.assign({}, TYPE_PRESETS['Times New Roman']),
@@ -603,7 +610,7 @@
       selGlyph: 'A',
       scriptFilter: '',
       enabledScripts: { latin: true, 'latin-ext': true, cyrillic: true, greek: true },
-      exportWeights: [300, 400, 500, 700],
+      exportWeights: ALL_WEIGHTS.slice(),
       exportWidths: [5],
       exportItalics: true,
       glyphOverrides: {},
@@ -619,10 +626,17 @@
     if (s.icon) {
       state.icon = Object.assign(state.icon, s.icon);
       if (LEGACY_PRESET_ALIASES[state.icon.preset]) state.icon.preset = LEGACY_PRESET_ALIASES[state.icon.preset];
-      if (!state.icon.overrides) state.icon.overrides = {};
+      // Follow icons that were folded into another name since this was saved
+      const ov = {};
+      for (const [n, o] of Object.entries(state.icon.overrides || {})) if (iconName(n)) ov[iconName(n)] = o;
+      state.icon.overrides = ov;
+      state.icon.sel = iconName(state.icon.sel) || 'cat';
+      state.icon.kit = [...new Set((state.icon.kit || []).map(iconName).filter(Boolean))];
     }
     if (s.type) {
       state.type = Object.assign(state.type, s.type);
+      // The old default exported four weights; every weight is the default now
+      if (String(state.type.exportWeights) === '300,400,500,700') state.type.exportWeights = ALL_WEIGHTS.slice();
       if (LEGACY_PRESET_ALIASES[state.type.preset]) state.type.preset = LEGACY_PRESET_ALIASES[state.type.preset];
     }
     ['tab', 'family', 'designer', 'license', 'theme'].forEach((k) => { if (s[k] !== undefined) state[k] = s[k]; });
@@ -776,7 +790,7 @@
       style: Object.assign({}, state.type.style),
       overrides: Object.assign({}, state.type.glyphOverrides || {}),
       enabledScripts: Object.assign({}, state.type.enabledScripts || {}),
-      exportWeights: (state.type.exportWeights || [400, 700]).slice(),
+      exportWeights: (state.type.exportWeights || ALL_WEIGHTS).slice(),
       exportWidths: (state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5]).slice(),
       exportItalics: Boolean(state.type.exportItalics),
       exportedAt: new Date().toISOString(),
@@ -871,7 +885,7 @@
         listHtml += `<div class="preset-cat">★ My Custom Presets (${hits.length})</div>`;
         for (const p of hits) {
           matchCount++;
-          listHtml += `<button type="button" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">★ ${escHtml(p)}</span><span class="p-tag">Custom</span></button>`;
+          listHtml += `<button type="button" role="option" aria-selected="${p === currPreset}" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">★ ${escHtml(p)}</span><span class="p-tag">Custom</span></button>`;
         }
       }
     }
@@ -882,7 +896,7 @@
       listHtml += `<div class="preset-cat">${escHtml(grp.label)}</div>`;
       for (const p of pNames) {
         matchCount++;
-        listHtml += `<button type="button" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">${escHtml(p)}</span>${tag ? `<span class="p-tag">${escHtml(tag)}</span>` : ''}</button>`;
+        listHtml += `<button type="button" role="option" aria-selected="${p === currPreset}" class="preset-item${p === currPreset ? ' on' : ''}" data-preset="${escHtml(p)}"><span class="p-dot"></span><span class="p-name">${escHtml(p)}</span>${tag ? `<span class="p-tag">${escHtml(tag)}</span>` : ''}</button>`;
       }
     }
     if (!matchCount) {
@@ -933,7 +947,7 @@
         <input type="file" id="preset-file-in" accept=".json,application/json" hidden>
       </div>
       <div class="save-box" id="save-preset-box" hidden>
-        <input type="text" id="preset-name-in" placeholder="Custom preset name…" value="${escHtml(isCustomSel ? currPreset : currPreset + ' Custom')}">
+        <input type="text" id="preset-name-in" aria-label="Custom preset name" placeholder="Custom preset name…" value="${escHtml(isCustomSel ? currPreset : currPreset + ' Custom')}">
         <button class="b xs p" id="preset-save-ok">Save</button>
       </div>
       ${presetToastMsg ? `<div class="toast" id="preset-toast">${escHtml(presetToastMsg)}</div>` : ''}
@@ -1162,6 +1176,16 @@
     return syns.some((s) => wordList.some((w) => w === s || w.startsWith(s + '-') || w.endsWith('-' + s)));
   }
 
+  let shownIcons = [];
+  let picking = false;
+  const kitSet = () => new Set(state.icon.kit);
+  function togglePick(n) {
+    const k = kitSet();
+    if (k.has(n)) k.delete(n); else k.add(n);
+    state.icon.kit = [...k];
+    state.icon.scope = k.size ? 'kit' : 'all';
+  }
+
   function renderIcons() {
     const rawQ = $('#search').value.trim().toLowerCase();
     const cat = state.icon.cat;
@@ -1170,10 +1194,11 @@
       const ic = ICONS[n];
       if (cat && ic.c !== cat) return false;
       if (!rawQ) return true;
-      const haystack = (n + ' ' + (ic.l || '') + ' ' + (ic.t || '')).toLowerCase();
+      const haystack = (n + ' ' + (ic.l || '') + ' ' + (ic.t || '') + ' ' + ic.aliases.join(' ')).toLowerCase();
       const wordList = haystack.split(/[\s,]+/);
       return tokens.every((tok) => matchToken(wordList, haystack, tok));
     });
+    shownIcons = names;
     const sig = names.join(',') + '|' + cat;
     $('#icon-count').textContent = `${names.length} of ${Object.keys(ICONS).length} icons`;
     if (renderIcons.sig !== sig) {
@@ -1192,13 +1217,25 @@
     } else {
       visible.forEach((c) => paintCell(c));
     }
+    const kit = kitSet();
+    $('#pick-btn').textContent = picking ? 'Done picking' : 'Pick icons for a kit';
+    $('#pick-btn').setAttribute('aria-pressed', picking);
+    $('#pick-add').hidden = !picking;
+    $('#pick-add').textContent = `Add all ${names.length} shown`;
+    $('#pick-clear').hidden = !kit.size;
+    $('#pick-count').textContent = kit.size ? `${kit.size} in your kit` : picking ? 'Click icons to add them' : '';
     $('#icon-grid').querySelectorAll('.cell').forEach((c) => {
       const n = c.dataset.n;
+      c.classList.toggle('picked', kit.has(n));
+      if (picking) c.setAttribute('aria-pressed', kit.has(n)); else c.removeAttribute('aria-pressed');
       c.classList.toggle('sel', n === state.icon.sel);
       c.classList.toggle('edited', hasIconOv(n));
     });
   }
-  $('#icon-grid').onclick = (e) => { const b = e.target.closest('.cell'); if (b) { state.icon.sel = b.dataset.n; refresh(); } };
+  $('#icon-grid').onclick = (e) => { const b = e.target.closest('.cell'); if (!b) return; if (picking) togglePick(b.dataset.n); state.icon.sel = b.dataset.n; refresh(); };
+  $('#pick-btn').onclick = () => { picking = !picking; refresh(); };
+  $('#pick-add').onclick = () => { state.icon.kit = [...new Set(state.icon.kit.concat(shownIcons))]; state.icon.scope = 'kit'; refresh(); };
+  $('#pick-clear').onclick = () => { state.icon.kit = []; state.icon.scope = 'all'; refresh(); };
 
   // ---------- typeface view & script filter ----------
   function activeGlyphMap() {
@@ -1231,10 +1268,10 @@
     renderType();
   };
 
-  const textSvg = (stOverride, txtOverride) => {
+  const textSvg = (stOverride, txtOverride, opts) => {
     const st = stOverride || typeStyle();
     const active = activeGlyphMap();
-    return C.composeSvg(C.textPolys(txtOverride !== undefined ? txtOverride : state.type.text, st, active), st);
+    return C.composeSvg(C.textPolys(txtOverride !== undefined ? txtOverride : state.type.text, st, active), st, opts);
   };
 
   let glyphIo = null;
@@ -1274,6 +1311,9 @@
     } else {
       prevEl.innerHTML = textSvg();
     }
+    const missing = C.textPolys(state.type.text, typeStyle(), activeGlyphMap()).missing;
+    $('#type-missing').hidden = !missing.length;
+    $('#type-missing').textContent = missing.length ? `Not in this font: ${missing.join(' ')}` : '';
 
     const active = activeGlyphMap();
     const sf = state.type.scriptFilter || '';
@@ -1359,7 +1399,29 @@
 
   // ---------- inspector / exports ----------
   function busy(btn, fn) {
-    return async () => { const t = btn.textContent; btn.textContent = '…'; try { await fn(); } catch (e) { alert('Export failed: ' + e.message); } btn.textContent = t; };
+    return async () => {
+      const t = btn.textContent;
+      btn.textContent = '…'; btn.disabled = true;
+      try { await fn(); } catch (e) { if (!e.cancelled) alert('Export failed: ' + e.message); }
+      btn.textContent = t; btn.disabled = false;
+    };
+  }
+
+  // One whole-set export at a time, with progress and a way out
+  let running = false;
+  async function exportJob(job, args, label) {
+    if (running) throw new Error('another export is still running');
+    running = true;
+    const box = $('#job'), bar = $('#job-bar');
+    $('#job-label').textContent = label;
+    bar.value = 0;
+    box.hidden = false;
+    try {
+      const run = X.runJob(job, args, (p) => { bar.value = p; });
+      $('#job-cancel').onclick = run.cancel;
+      const out = await run.promise;
+      X.download(out.name, out.data, out.type);
+    } finally { box.hidden = true; running = false; }
   }
 
   function ensureOv(ch) {
@@ -1374,9 +1436,32 @@
     return state.icon.overrides[n];
   }
 
-  function renderInspector() {
+  const exportScope = () => (state.icon.scope === 'kit' && !state.icon.kit.length ? 'all' : state.icon.scope);
+  function exportNames() {
+    const scope = exportScope();
+    if (scope === 'kit') return state.icon.kit;
+    if (scope === 'shown') return shownIcons;
+    return Object.keys(ICONS).filter((n) => state.icon.brands || !ICONS[n].brand);
+  }
+
+  // Remembers which control had the keyboard so a redraw does not drop focus
+  function keepFocus(box, draw) {
+    const a = document.activeElement;
+    let sel = '';
+    if (a && box.contains(a)) {
+      if (a.id) sel = '#' + a.id;
+      else for (const at of a.attributes) if (at.name.startsWith('data-')) sel += `[${at.name}="${CSS.escape(at.value)}"]`;
+      if (!sel && a.name) sel = `[name="${a.name}"]:checked`;
+    }
+    draw();
+    const next = sel && box.querySelector(sel);
+    if (next) next.focus({ preventScroll: true });
+  }
+  const renderInspector = () => keepFocus($('#inspector'), drawInspector);
+
+  function drawInspector() {
     const el = $('#inspector');
-    const meta = `<div class="row"><label>Font name</label><input type="text" id="fam" value="${escHtml(state.family)}"></div>`;
+    const meta = `<div class="row"><label for="fam">Font name</label><input type="text" id="fam" value="${escHtml(state.family)}"></div>`;
     if (state.tab === 'icons') {
       if (!ICONS[state.icon.sel]) state.icon.sel = Object.keys(ICONS)[0];
       const n = state.icon.sel;
@@ -1385,6 +1470,7 @@
       const st = iconStyle();
       const polyRes = C.iconPolys(ic, st, n);
       const iov = (state.icon.overrides && state.icon.overrides[n]) || {};
+      const scope = exportScope();
       const editedIconCount = Object.keys(state.icon.overrides || {}).filter(hasIconOv).length;
 
       const brandBanner = isBrand
@@ -1418,12 +1504,25 @@
         <div class="big">${C.composeSvg(polyRes, st)}</div>
         ${anatomyHtml}
         <h4>Export this icon</h4><div class="btns"><button class="b p" data-a="svg">SVG</button><button class="b" data-a="png">PNG</button><button class="b" data-a="webp">WebP</button><button class="b" data-a="jpg">JPG</button><button class="b" data-a="copy">Copy SVG</button></div>
-        <div class="row"><label>PNG size</label><input type="text" id="px" value="512"></div>
-        <h4>Export whole set (${Object.keys(ICONS).length} icons)</h4>${meta}
+        <div class="row"><label for="px">PNG size</label><input type="text" id="px" value="512"></div>
+        <p class="msg credit">${escHtml(Lic.credit(n, ic).replace(' Modified with Iris.', ''))}</p>
+        <div class="btns"><button class="b xs" id="kit-one">${state.icon.kit.includes(n) ? 'Remove from kit' : 'Add to kit'}</button></div>
+        <h4>Export many icons</h4>
+        <div class="chk-list" role="radiogroup" aria-label="Icons to export">
+          <label><input type="radio" name="scope" value="all"${scope === 'all' ? ' checked' : ''}> Everything</label>
+          <label><input type="radio" name="scope" value="shown"${scope === 'shown' ? ' checked' : ''}> Icons shown now (${shownIcons.length})</label>
+          <label><input type="radio" name="scope" value="kit"${scope === 'kit' ? ' checked' : ''}${state.icon.kit.length ? '' : ' disabled'}> My kit (${state.icon.kit.length})</label>
+          ${scope === 'all' ? `<label><input type="checkbox" id="exp-brands"${state.icon.brands ? ' checked' : ''}> Include brand logos</label>` : ''}
+        </div>
+        <p class="msg">${exportNames().length} icons. ${exportNames().some((k) => ICONS[k].brand) ? 'Brand logos are trademarks of their owners.' : ''}</p>${meta}
         <div class="btns"><button class="b p" data-a="zip">Icon kit .zip</button><button class="b" data-a="font">Font .otf</button><button class="b" data-a="svgzip">SVGs .zip</button></div>
-        <p class="msg">Kit zip: font, <code>iris.css</code>, one-tag <code>iris-kit.js</code>, SVG sprite, per-icon SVGs, <code>style.json</code> &amp; demo page.</p>
+        <p class="msg">Kit zip: font, <code>iris.css</code>, one-tag <code>iris-kit.js</code>, SVG sprite, per-icon SVGs, licence file &amp; demo page.</p>
         <h4>Use it</h4><pre>&lt;link rel="stylesheet" href="iris.css"&gt;
 &lt;i class="iris iris-${n}"&gt;&lt;/i&gt;</pre>`;
+
+      $('#kit-one').onclick = () => { togglePick(n); refresh(); };
+      el.querySelectorAll('[name=scope]').forEach((x) => { x.onchange = () => { state.icon.scope = x.value; refresh(); }; });
+      if ($('#exp-brands')) $('#exp-brands').onchange = (ev) => { state.icon.brands = ev.target.checked; refresh(); };
 
       const bcBtn = $('#btn-brand-col');
       if (bcBtn) bcBtn.onclick = () => {
@@ -1482,7 +1581,7 @@
 
       const altList = ALTS[ch] ? Object.keys(ALTS[ch]) : [];
       const altHtml = altList.length
-        ? `<div class="row"><label>Letter form</label><select id="ov-var"><option value="">Preset default</option>${altList.map((v) => `<option value="${v}"${ov.variant === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`
+        ? `<div class="row"><label for="ov-var">Letter form</label><select id="ov-var"><option value="">Preset default</option>${altList.map((v) => `<option value="${v}"${ov.variant === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`
         : '';
 
       const anchorChips = wb.anchors.length
@@ -1496,7 +1595,7 @@
         }).join('')}</div>`
         : '';
 
-      const wSel = state.type.exportWeights && state.type.exportWeights.length ? state.type.exportWeights : [400, 700];
+      const wSel = state.type.exportWeights && state.type.exportWeights.length ? state.type.exportWeights : ALL_WEIGHTS;
       const allWidths = C.WIDTH_CLASSES || [{ n: 5, css: 'normal', name: 'Normal', mult: 1 }];
       const wdSel = state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5];
       const fileCount = wSel.length * wdSel.length * (state.type.exportItalics ? 2 : 1);
@@ -1509,8 +1608,8 @@
         ${totalEdited ? `<div class="btns"><button class="b xs" id="ov-reset-all">Reset all ${totalEdited} custom letters</button></div>` : ''}
         <h4>Font Family Export (${Object.keys(active).length} glyphs)</h4>
         ${meta}
-        <div class="row"><label>Designer</label><input type="text" id="designer" value="${escHtml(state.designer)}" placeholder="You"></div>
-        <div class="row"><label>License</label><input type="text" id="license" value="${escHtml(state.license)}"></div>
+        <div class="row"><label for="designer">Designer</label><input type="text" id="designer" value="${escHtml(state.designer)}" placeholder="You"></div>
+        <div class="row"><label for="license">License</label><input type="text" id="license" value="${escHtml(state.license)}"></div>
         <h4>Widths (${wdSel.length} selected)</h4>
         <div class="btns tight" style="margin-bottom:6px">
           <button class="b xs" data-wdpreset="5">Normal</button>
@@ -1592,7 +1691,7 @@
       el.querySelectorAll('[data-wn]').forEach((b) => {
         b.onclick = () => {
           const n = +b.dataset.wn;
-          const cur = new Set(state.type.exportWeights || [400, 700]);
+          const cur = new Set(state.type.exportWeights || ALL_WEIGHTS);
           if (cur.has(n) && cur.size > 1) cur.delete(n); else cur.add(n);
           state.type.exportWeights = Array.from(cur).sort((a, b2) => a - b2);
           renderInspector();
@@ -1615,34 +1714,24 @@
     const fam = state.family || 'Iris', slug = X.slug(fam);
     if (state.tab === 'icons') {
       const st = iconStyle(), n = state.icon.sel, px = Math.max(16, Math.min(4096, parseInt($('#px').value, 10) || 512));
-      const svg = iconSvg(n, 0);
+      const what = { zip: 'kit', font: 'font', svgzip: 'svgs' }[a];
+      if (what) {
+        const names = exportNames();
+        if (!names.length) throw new Error('no icons to export');
+        return exportJob('icons', { what, names, family: fam, style: st, preset: buildCurrentPresetPayload('icons', state.icon.preset) }, `Building ${names.length} icons`);
+      }
+      const svg = X.iconSvg(n, ICONS[n], st);
       if (a === 'svg') return X.download(`${n}.svg`, svg, 'image/svg+xml');
       if (a === 'copy') { await navigator.clipboard.writeText(svg); return; }
       if (a === 'png') return X.download(`${n}.png`, await X.svgToBlob(svg, 'image/png', px));
       if (a === 'webp') return X.download(`${n}.webp`, await X.svgToBlob(svg, 'image/webp', px, 0.95));
       if (a === 'jpg') return X.download(`${n}.jpg`, await X.svgToBlob(svg, 'image/jpeg', px, 0.95, '#ffffff'));
-      const { font, map } = X.buildIconFont(fam, ICONS, st);
-      const buf = X.fontBytes(font);
-      if (a === 'font') return X.download(`${slug}.otf`, buf, 'font/otf');
-      const zip = new JSZip();
-      if (a === 'svgzip') {
-        for (const name of Object.keys(ICONS)) zip.file(`${name}.svg`, iconSvg(name, 0));
-        return X.download(`${slug}-svg.zip`, await zip.generateAsync({ type: 'blob' }));
-      }
-      const css = X.iconCss(fam, `${slug}.otf`, map);
-      zip.file(`${slug}.otf`, buf);
-      zip.file('iris.css', css);
-      zip.file('iris-kit.js', X.kitJs(css, buf, fam));
-      zip.file('iris-sprite.svg', X.iconSprite(ICONS, st));
-      zip.file('demo.html', X.demoHtml('icons', fam, map.map((m) => m.name)));
-      zip.file('style.json', JSON.stringify(buildCurrentPresetPayload('icons', state.icon.preset), null, 2));
-      for (const name of Object.keys(ICONS)) zip.file(`svg/${name}.svg`, iconSvg(name, 0));
-      return X.download(`${slug}-kit.zip`, await zip.generateAsync({ type: 'blob' }));
+      return;
     }
 
     // Typeface export
     const meta = { designer: state.designer, license: state.license, copyright: state.designer ? `Copyright ${new Date().getFullYear()} ${state.designer}` : '' };
-    if (a === 'tsvg') return X.download(`${slug}-preview.svg`, textSvg(), 'image/svg+xml');
+    if (a === 'tsvg') return X.download(`${slug}-preview.svg`, textSvg(undefined, undefined, { pathOf: window.IrisOutline.toD }), 'image/svg+xml');
     if (a === 'tpng') return X.download(`${slug}-preview.png`, await X.svgToBlob(textSvg(), 'image/png', 1600));
 
     const base = C.withDefaults(Object.assign({}, state.type.style, {
@@ -1663,18 +1752,13 @@
       return X.download(X.fileOf(slug, wc, isIt, wd), X.fontBytes(font), 'font/otf');
     }
 
-    const family = X.buildFamily(fam, GLYPHS, base, meta, {
-      widths: state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5],
-      weights: state.type.exportWeights,
-      includeItalics: state.type.exportItalics,
-    });
-    const zip = new JSZip();
-    for (const { cls, width, italic, font } of family) zip.file(X.fileOf(slug, cls, italic, width), X.fontBytes(font));
-    zip.file(`${slug}.css`, X.typeCss(fam, slug, family));
-    zip.file(`${slug}-kit.js`, X.typeKitJs(fam, slug, family));
-    zip.file('demo.html', X.demoHtml('type', fam, family));
-    zip.file('style.json', JSON.stringify(buildCurrentPresetPayload('type', state.type.preset), null, 2));
-    return X.download(`${slug}-family.zip`, await zip.generateAsync({ type: 'blob' }));
+    const widths = state.type.exportWidths && state.type.exportWidths.length ? state.type.exportWidths : [5];
+    const weights = state.type.exportWeights && state.type.exportWeights.length ? state.type.exportWeights : ALL_WEIGHTS;
+    const count = widths.length * weights.length * (state.type.exportItalics ? 2 : 1);
+    return exportJob('type', {
+      family: fam, style: base, meta, widths, weights, italics: Boolean(state.type.exportItalics),
+      preset: buildCurrentPresetPayload('type', state.type.preset),
+    }, `Building ${count} fonts`);
   }
 
   // ---------- wiring ----------
@@ -1694,7 +1778,7 @@
     state.tab = t;
     presetToastMsg = '';
     presetSearchQuery = '';
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    document.querySelectorAll('.tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); });
     $('#view-icons').hidden = t !== 'icons';
     $('#view-type').hidden = t !== 'type';
     $('#search-wrap').style.visibility = t === 'icons' ? 'visible' : 'hidden';
@@ -1740,6 +1824,19 @@
     }
   }
   updateThemeUI();
+
+  // Bottom sheets on narrow screens
+  const sheetBtns = document.querySelectorAll('[data-sheet]');
+  const openSheet = (id) => {
+    for (const b of sheetBtns) {
+      const on = b.dataset.sheet === id;
+      $('#' + b.dataset.sheet).classList.toggle('open', on);
+      b.setAttribute('aria-expanded', on);
+    }
+  };
+  sheetBtns.forEach((b) => { b.onclick = () => openSheet(b.getAttribute('aria-expanded') === 'true' ? '' : b.dataset.sheet); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') openSheet(''); });
+  $('main').addEventListener('click', () => openSheet(''));
 
   // Sample pangram buttons & preview mode bar
   document.querySelectorAll('#sample-bar button').forEach((b) => {
