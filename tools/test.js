@@ -5,14 +5,17 @@ const path = require('path');
 const assert = require('assert');
 
 const dataDir = path.join(__dirname, '../web/data');
-['glyphs-upper.js', 'glyphs-lower.js', 'glyphs-misc.js', 'glyphs-latin-ext.js', 'glyphs-cyrillic.js', 'glyphs-greek.js', 'glyphs-styles.js'].forEach((f) => {
+['glyphs-upper.js', 'glyphs-lower.js', 'glyphs-misc.js', 'glyphs-latin-ext.js', 'glyphs-cyrillic.js', 'glyphs-greek.js', 'glyphs-symbols.js', 'glyphs-styles.js'].forEach((f) => {
   if (fs.existsSync(path.join(dataDir, f))) require(path.join(dataDir, f));
 });
-fs.readdirSync(dataDir).filter((f) => /^icons-/.test(f)).forEach((f) => require(path.join(dataDir, f)));
+fs.readdirSync(dataDir).filter((f) => /^icons-|^icon-/.test(f)).forEach((f) => require(path.join(dataDir, f)));
 require('../web/js/data.js');
 
 global.opentype = require('opentype.js');
 const C = require('../web/js/core.js'); global.IrisCore = C;
+global.IrisOutline = require('../web/js/outline.js');
+require('../web/js/licenses.js');
+global.JSZip = require('../web/vendor/jszip.min.js');
 require('../web/js/export.js'); const X = global.IrisExport;
 
 // 1. Test multi-weight + Italics family export
@@ -32,7 +35,7 @@ assert(tCss.includes('font-style:italic'), 'CSS includes italic @font-face');
 const allActive = C.filterGlyphsByScripts(window.IRIS_GLYPHS, { latin: true, 'latin-ext': true, cyrillic: true, greek: true });
 const latinOnly = C.filterGlyphsByScripts(window.IRIS_GLYPHS, { latin: true, 'latin-ext': false, cyrillic: false, greek: false });
 assert(Object.keys(allActive).length > 350, 'multilingual glyph count > 350');
-assert(Object.keys(latinOnly).length < 110, 'latin-only filtered');
+assert(latinOnly.A && latinOnly['\u2019'] && !latinOnly['é'] && !latinOnly['Ж'] && !latinOnly['Ω'] && !latinOnly['Ў'] && !latinOnly['ά'], 'latin-only keeps punctuation and drops other scripts');
 assert(allActive['Ж'] && allActive['Ω'] && allActive['é'], 'Cyrillic, Greek, and composed Latin-Ext present');
 
 // 3. Test per-letter / per-element serif toggle override
@@ -175,13 +178,100 @@ for (const ch of 'JQXZ') {
 const tronQ = C.glyphPolys(window.IRIS_GLYPHS.Q, { glyphEffect: 'inline', weight: 11.2 }, 'Q');
 assert(tronQ.polys.length <= 4, 'Tron inline Q renders clean continuous dual-rail without center confetti specks');
 
-// 7. Full icon font build smoke test
-const { font, map } = X.buildIconFont('TestIcons', window.IRIS_ICONS, C.withDefaults({}));
-const ib = opentype.parse(font.toArrayBuffer());
-assert.strictEqual(map.length, Object.keys(window.IRIS_ICONS).length);
-assert(ib.charToGlyph(String.fromCodePoint(0xe000)).path.commands.length > 4, 'icon outline');
-const css = X.iconCss('TestIcons', 't.otf', map);
-assert(/\.iris-heart::before\{content:"\\(?:e[0-9a-f]{3}|f[0-8][0-9a-f]{2})"\}/.test(css), 'css rule');
-assert(map.length >= 5000, '5000+ icons exported cleanly in BMP PUA');
+// 7. Outline optimizer: overlapping polygons become few curves that stay on the drawn shape
+const O = global.IrisOutline;
+const ring = C.iconPolys(window.IRIS_ICONS.search, C.withDefaults({}), 'search').polys;
+assert(ring.length >= 20 && O.contours(ring).length === 2, 'search icon merges to an outer and an inner contour');
+const outlineArea = (polys) => O.union(polys).reduce((sum, p) => sum + C.area(p), 0);
+for (const n of ['search', 'cat', 'gear', 'heart', 'dice-5']) {
+  const polys = C.iconPolys(window.IRIS_ICONS[n], C.withDefaults({}), n).polys;
+  const flat = O.contours(polys).map((c) => {
+    const out = [c.start];
+    for (const seg of c.segs) {
+      const a = out[out.length - 1];
+      if (seg[0] === 'L') { out.push(seg[1]); continue; }
+      for (let i = 1; i <= 12; i++) {
+        const t = i / 12, u = 1 - t;
+        out.push([0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * seg[1][k] + 3 * u * t * t * seg[2][k] + t * t * t * seg[3][k]));
+      }
+    }
+    return out;
+  });
+  const want = outlineArea(polys), got = flat.reduce((sum, p) => sum + C.area(p), 0);
+  assert(Math.abs(want - got) < want * 0.01, `${n} keeps its area after curve fitting`);
+  assert(O.toD(polys).length * 3 < C.pathD(polys).length, `${n} path is at least three times shorter`);
+}
 
-console.log('ok: active glyphs', Object.keys(allActive).length, 'icons', map.length, 'brands', Object.values(window.IRIS_ICONS).filter(C.isBrandIcon).length);
+// 8. Names, codes and credits
+const Lic = global.IrisLicenses;
+assert.strictEqual(window.IRIS_ICONS.heart.code, 0xf190, 'heart keeps its published code');
+for (const n of ['circle-check', 'cart-shopping', 'house', 'trash-alt', 'tailwind-css', 'stack-overflow']) assert(window.irisIconName(n), `Font Awesome name ${n} resolves`);
+const kinds = {};
+for (const [n, ic] of Object.entries(window.IRIS_ICONS)) { const k = Lic.sourceOf(n, ic); kinds[k] = (kinds[k] || 0) + 1; }
+assert(kinds.fa > 1000 && kinds.lucide > 1000 && kinds.simple > 500, 'icon sources are recognised');
+const notices = fs.readFileSync(path.join(__dirname, '../THIRD_PARTY_NOTICES.md'), 'utf8');
+assert(notices.startsWith(Lic.iconLicense().split('\n\n## Iris\n')[0].trimEnd()), 'exported notices match THIRD_PARTY_NOTICES.md');
+
+// 9. Characters every text needs
+const cps = X.buildTypeface('T', window.IRIS_GLYPHS, C.withDefaults({}), {});
+const sansBytes = X.fontBytes(cps);
+const sans = opentype.parse(sansBytes);
+for (const ch of '\u2018\u2019\u201C\u201D\u2026\u2022\u00A9\u00AE\u2122\u00A0\u00BD\u2212\u0218\u021B\u0386\u03AC\u0390\u0402\u0459\u045E') assert(sans.charToGlyphIndex(ch) > 0, `font has U+${ch.codePointAt(0).toString(16)}`);
+
+// 10. Kerning: diagonal pairs close up, straight pairs stay put, fixed-width fonts have none
+const kernOf = (pairs, font, a, b) => {
+  const row = pairs.find((p) => p[0] === font.charToGlyphIndex(a));
+  const hit = row && row[1].find((p) => p[0] === font.charToGlyphIndex(b));
+  return hit ? hit[1] : 0;
+};
+assert(kernOf(cps.irisKern, sans, 'A', 'V') < -20, 'AV is kerned');
+assert(kernOf(cps.irisKern, sans, 'T', 'o') < -20, 'To is kerned');
+assert.strictEqual(kernOf(cps.irisKern, sans, 'H', 'H'), 0, 'HH is not kerned');
+assert.strictEqual(X.buildTypeface('M', window.IRIS_GLYPHS, C.withDefaults({ monospace: true }), {}).irisKern.length, 0, 'monospace has no kerning');
+assert(Buffer.from(sansBytes).includes('GPOS'), 'kerning table is written');
+
+// 11. Sprite carries badges and shadows, plain icons follow the text colour
+const one = { cat: window.IRIS_ICONS.cat };
+assert(X.iconSprite(one, C.withDefaults({})).includes('currentColor'), 'plain sprite follows text colour');
+const badged = X.iconSprite(one, C.withDefaults({ badge: 'circle', shadow: 'flat', color: '#ffffff' }));
+assert(badged.includes('<circle') && badged.includes('fill-opacity="0.35"'), 'sprite keeps badge and shadow');
+
+// 12. Whole-set exports
+(async () => {
+  const names = Object.keys(window.IRIS_ICONS);
+  const style = C.withDefaults({});
+  const { font, map } = await X.buildIconFont('TestIcons', window.IRIS_ICONS, style);
+  const bytes = X.fontBytes(font);
+  const ib = opentype.parse(bytes);
+  assert.strictEqual(map.length, names.length);
+  assert(ib.charToGlyph(String.fromCodePoint(0xe000)).path.commands.length > 4, 'icon outline');
+  const everyCode = Object.values(window.IRIS_ICON_CODES);
+  assert(everyCode.every((c) => ib.charToGlyphIndex(String.fromCodePoint(c)) > 0), 'every code ever published still draws an icon');
+  assert(bytes.byteLength < 4e6, `icon font stays under 4 MB (${bytes.byteLength})`);
+  const css = X.iconCss('TestIcons', 't.otf', map);
+  assert(/\.iris-heart::before[^{]*\{content:"\\f190"\}/.test(css), 'css rule');
+  assert(/\.iris-circle-check::before/.test(css), 'css has aliases');
+  const utilities = [...X.iconCss('T', 't.otf', []).matchAll(/\.iris-([a-z0-9-]+)/g)].map((m) => m[1]);
+  assert(!utilities.some((u) => window.irisIconName(u)), 'helper classes do not clash with icon names');
+
+  const pick = names.filter((n, i) => i % Math.floor(names.length / 50) === 0).slice(0, 50);
+  const kit = await X.JOBS.icons({ what: 'kit', names: pick, family: 'My Kit', style, preset: {} }, () => {});
+  assert(kit.data.byteLength < 1e6, `50-icon kit stays under 1 MB (${kit.data.byteLength})`);
+  const zip = await JSZip.loadAsync(kit.data);
+  for (const f of ['my-kit.otf', 'my-kit.woff', 'iris.css', 'iris-kit.js', 'iris-sprite.svg', 'demo.html', 'LICENSE.txt', `svg/${pick[0]}.svg`]) assert(zip.file(f), `kit has ${f}`);
+  assert(/Font Awesome[\s\S]*Lucide[\s\S]*Simple Icons/.test(await zip.file('LICENSE.txt').async('string')), 'kit credits its sources');
+  assert((await zip.file('iris.css').async('string')).includes('CC BY 4.0'), 'css carries the credit');
+
+  const type = await X.JOBS.type({ family: 'My Font', style, meta: { designer: 'Me', license: 'SIL Open Font License 1.1 (OFL)' }, widths: [5], weights: C.WEIGHT_CLASSES.map((w) => w.n), italics: false, preset: {} }, () => {});
+  const tz = await JSZip.loadAsync(type.data);
+  assert.strictEqual(Object.keys(tz.files).filter((f) => f.endsWith('.otf')).length, 9, 'nine weights in the family zip');
+  assert((await tz.file('LICENSE.txt').async('string')).includes('PREAMBLE'), 'font zip has the full OFL text');
+
+  if (process.env.IRIS_TEST_OUT) {
+    fs.writeFileSync(path.join(process.env.IRIS_TEST_OUT, 'icons.otf'), Buffer.from(bytes));
+    fs.writeFileSync(path.join(process.env.IRIS_TEST_OUT, 'type.zip'), Buffer.from(type.data));
+    fs.writeFileSync(path.join(process.env.IRIS_TEST_OUT, 'kit.zip'), Buffer.from(kit.data));
+  }
+  console.log('ok: active glyphs', Object.keys(allActive).length, 'icons', map.length, 'names', map.length + Object.keys(window.IRIS_ICON_ALIASES).length,
+    `font ${(bytes.byteLength / 1e6).toFixed(1)} MB, 50-icon kit ${Math.round(kit.data.byteLength / 1e3)} KB`);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -22,6 +22,7 @@ jobs:
         run: |
           mkdir -p dist
           (cd web && zip -qr "../dist/iris-portal-${TAG}.zip" . -x '.nojekyll')
+          zip -qj "dist/iris-portal-${TAG}.zip" LICENSE THIRD_PARTY_NOTICES.md
       - name: Create release
         run: |
           notes="docs/releases/${TAG}.md"
