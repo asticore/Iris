@@ -2,7 +2,9 @@
 const fs = require('fs');
 global.window = global.self = global;
 let bad = 0;
-for (const f of process.argv.slice(2)) {
+// glyphs-symbols.js builds on the other glyph files, so it loads after them
+const files = process.argv.slice(2).sort((a, b) => /symbols/.test(a) - /symbols/.test(b));
+for (const f of files) {
   try { new Function('window', fs.readFileSync(f, 'utf8'))(global.window); }
   catch (e) { console.error('PARSE FAIL', f, e.message); bad++; }
 }
@@ -52,6 +54,21 @@ for (const [k, ic] of Object.entries(Object.assign({}, window.IRIS_ICONS || {}, 
     } else { console.error('bad shape type', k, t); bad++; }
   }
 }
+// Published names and codes must keep working
+const codes = window.IRIS_ICON_CODES || {}, aliases = window.IRIS_ICON_ALIASES || {};
+const usedCodes = new Set();
+for (const [k, c] of Object.entries(codes)) {
+  if (usedCodes.has(c) || c < 0xe000 || c > 0xf8ff) { console.error('bad or repeated code', k, c.toString(16)); bad++; }
+  usedCodes.add(c);
+  if (!all[k] && !aliases[k]) { console.error('published icon name was removed without an alias', k); bad++; }
+}
+for (const k of Object.keys(all)) if (!codes[k]) { console.error('icon has no code, run node tools/gen-codes.js:', k); bad++; }
+for (const [a, t] of Object.entries(aliases)) {
+  if (!all[t]) { console.error('alias points at a missing icon', a, t); bad++; }
+  if (all[a]) { console.error('alias is also an icon', a); bad++; }
+}
+const published = Object.entries(codes).filter(([, c]) => c <= 0xf38c).map(([k, c]) => k + c).sort().join();
+if (require('crypto').createHash('sha256').update(published).digest('hex') !== '61e7466307bfd634bd8603e6a4d44dcc5e1f32cec01b310266da818be31a1c1a') { console.error('codes of already published icons changed'); bad++; }
 const diacritics = Object.keys(window.IRIS_DIACRITIC_MAP || {}).length;
 console.log('glyphs:', Object.keys(window.IRIS_GLYPHS || {}).length, '(+' + diacritics + ' composed)', 'icons:', Object.keys(all).length, bad ? 'ERRORS ' + bad : 'OK');
 process.exit(bad ? 1 : 0);

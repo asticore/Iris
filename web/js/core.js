@@ -3,9 +3,9 @@
  * Pure functions, no DOM. Works in the browser (window.IrisCore) and node (require).
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(root);
-  else root.IrisCore = factory(root);
-})(typeof self !== 'undefined' ? self : this, function (root) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(root, require('../vendor/clipper.min.js'));
+  else root.IrisCore = factory(root, root.ClipperLib);
+})(typeof self !== 'undefined' ? self : this, function (root, ClipperLib) {
   'use strict';
 
   const getGlobal = () => (typeof window !== 'undefined' && window) || (typeof global !== 'undefined' && global) || root || {};
@@ -924,7 +924,7 @@
     widthScale: 1, roundness: 1, cornerChamfer: 0, taper: 0, aperture: 'auto', // 'auto' | 'closed' | 'semi' | 'open'
     xHeightScale: 1.15, ascenderScale: 1, descenderScale: 1, lineHeight: 1.16,
     crossbarShift: 0, spacing: 0,
-    monospace: false, stencil: false, smallCaps: false, allCaps: false,
+    kerning: true, monospace: false, stencil: false, smallCaps: false, allCaps: false,
     archetype: 'serif', scriptMode: 'none', // 'none' | 'handwritten' | 'casual' | 'formal'
     sciFiMode: 'none', // 'none' | 'galactic' | 'cyber-chamfer' | 'nasa-worm' | 'pixel-8bit' | 'lcd-7seg'
     glyphEffect: 'solid', // 'solid' | 'outline' | 'inline' | 'horizon-cut'
@@ -1165,10 +1165,12 @@
       const sc = glyphScript(ch, g);
       if (en[sc] !== false) out[ch] = g;
     }
-    if (en['latin-ext'] !== false && G.IRIS_DIACRITIC_MAP) {
+    if (G.IRIS_DIACRITIC_MAP) {
       for (const [ch, spec] of Object.entries(G.IRIS_DIACRITIC_MAP)) {
+        const sc = glyphScript(ch);
+        if (en[sc] === false) continue;
         if (!out[ch] && (glyphs[spec[0]] || out[spec[0]])) {
-          out[ch] = { w: (glyphs[spec[0]] || out[spec[0]]).w, script: 'latin-ext', diacritic: spec, s: (glyphs[spec[0]] || out[spec[0]]).s };
+          out[ch] = { w: (glyphs[spec[0]] || out[spec[0]]).w, script: sc, diacritic: spec, s: (glyphs[spec[0]] || out[spec[0]]).s };
         }
       }
     }
@@ -1362,6 +1364,9 @@
       case 'breve': return [[['arc', cx, y - 5, 8.5, 6.5, 20, 160]]];
       case 'cedilla': return [[[cx, botY], [cx - 2, botY + 6], ['arc', cx - 2, botY + 11, 5, 4.5, 270, 485]]];
       case 'ogonek': return [[[cx + 6, botY], ['arc', cx + 10, botY + 7, 5.5, 6.5, 210, 45]]];
+      case 'comma-below': return [[[cx + 1, botY + 8], [cx - 3, botY + 17]]];
+      case 'dialytika-tonos': return [[['arc', cx - 9, y - 1, 2.8, 2.8, 0, 360]], [['arc', cx + 9, y - 1, 2.8, 2.8, 0, 360]], [[cx - 1.5, y + 2], [cx + 3, y - 7]]];
+      case 'tonos-before': return [[[-3, topY + 11], [3, topY]]];
       default: return [];
     }
   }
@@ -1596,7 +1601,7 @@
       return ['arc', cx, cy, rx, ry, a0, a1];
     };
 
-    const wBase = Math.max(1.2, st.weight * (st.weightScale || 1));
+    const wBase = Math.max(1.2, st.weight * (st.weightScale || 1) * (g.k || 1));
 
     const effChamfer = Math.max(
       st.cornerChamfer || 0,
@@ -1665,7 +1670,9 @@
     const stemW = st.reverseContrast ? wBase * (1 - cVal) : wBase;
 
     // Detect anatomical serif & ball terminal anchors
-    const rawAnchors = (isScript || isHandwritten) ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, BASELINE, yDesc, isLower);
+    // Punctuation, symbols and small figures never take serifs
+    const takesSerifs = /[\p{L}\p{N}]/u.test(baseCh || 'A') && !(g.k < 0.7);
+    const rawAnchors = (isScript || isHandwritten || !takesSerifs) ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, BASELINE, yDesc, isLower);
 
     // Outer baseline & cap-height alignment: align steep open stem ends flush with horizontal stroke outer bounds
     const alignExt = !(isScript || isHandwritten) && (st.cap === 'butt' || st.serif || st.stemFlare > 0.05) ? horizW * 0.48 : 0;
@@ -1868,7 +1875,8 @@
     if (!isScript && !st.monospace && (st.serif || st.stemFlare > 0.05) && effSpur <= 0.2) {
       for (const p of finalGlyphPolys) for (const [px] of p) { if (px < minPolyX) minPolyX = px; if (px > maxPolyX) maxPolyX = px; }
     }
-    const leftPad = minPolyX < 2.5 ? (2.5 - minPolyX) : 0;
+    const markPad = (accentSpec && accentSpec[2] && !st.monospace) ? accentSpec[2] * ws : 0;
+    const leftPad = (minPolyX < 2.5 ? (2.5 - minPolyX) : 0) + markPad;
     const rightOver = maxPolyX > effGw * ws - 2.5 ? (maxPolyX - (effGw * ws - 2.5)) : 0;
 
     // Advance width & italic / slant transform
@@ -1894,6 +1902,87 @@
     return { polys: out, adv: Math.max(12, adv), anchors: uiAnchors, strokeCount: g.s.length };
   }
 
+  // ---------- kerning ----------
+  const KERN_BAND = 4; // height of one measuring band
+  const KERN_BANDS = 30; // bands cover y = -10 .. 110
+  const KERN_PUNCT = '.,-\u2013\u2014\u2019\u2018\u201D\u201C\u2026\'"';
+
+  // Free space on both sides of a drawn glyph, band by band, measured with any slant taken out.
+  function sideProfile(r, st) {
+    const L = new Array(KERN_BANDS).fill(Infinity), R = new Array(KERN_BANDS).fill(Infinity);
+    const slant = (st.slant || 0) + (st.italic ? (st.italicAngle || 12) : 0);
+    const tan = slant ? Math.tan(slant * RAD) : 0;
+    const band = (y) => Math.max(0, Math.min(KERN_BANDS - 1, Math.floor((y + 10) / KERN_BAND)));
+    for (const p of r.polys) {
+      for (let i = 0; i < p.length; i++) {
+        const a = p[i], b = p[(i + 1) % p.length];
+        const ax = a[0] - (BASELINE - a[1]) * tan, bx = b[0] - (BASELINE - b[1]) * tan;
+        const lo = band(Math.min(a[1], b[1])), hi = band(Math.max(a[1], b[1]));
+        for (let k = lo; k <= hi; k++) {
+          for (const edge of [k * KERN_BAND - 10, (k + 1) * KERN_BAND - 10]) {
+            const t = Math.abs(b[1] - a[1]) < 1e-6 ? 0 : Math.max(0, Math.min(1, (edge - a[1]) / (b[1] - a[1])));
+            const x = ax + (bx - ax) * t;
+            if (x < L[k]) L[k] = x;
+            if (r.adv - x < R[k]) R[k] = r.adv - x;
+          }
+          if (lo === hi) { L[k] = Math.min(L[k], ax, bx); R[k] = Math.min(R[k], r.adv - ax, r.adv - bx); }
+        }
+      }
+    }
+    // Look one band up and down as well, so near misses count
+    const near = L.map((v, k) => Math.min(v, k ? L[k - 1] : v, k < KERN_BANDS - 1 ? L[k + 1] : v));
+    return { near, R, adv: r.adv };
+  }
+
+  // Smallest gap between two neighbours
+  function profileGap(a, b) {
+    let min = Infinity;
+    for (let k = 0; k < KERN_BANDS; k++) {
+      const g = a.R[k] + b.near[k];
+      if (g < min) min = g;
+    }
+    return min;
+  }
+
+  const canKern = (st) => st.kerning !== false && !st.monospace && st.scriptMode === 'none' &&
+    st.sciFiMode === 'none' && !(st.spurBar > 0) && !st.pixelMode;
+
+  // Returns kern(left, right) in em/100 for characters whose drawn glyphs come from getGlyph(ch).
+  function makeKerner(st, getGlyph) {
+    if (!canKern(st)) return () => 0;
+    const cache = {};
+    const prof = (ch) => {
+      if (ch in cache) return cache[ch];
+      const r = getGlyph(ch);
+      const p = r && r.polys.length ? sideProfile(r, st) : null;
+      if (p) { p.kind = kind(ch); p.script = glyphScript(ch).replace('-ext', ''); }
+      return (cache[ch] = p);
+    };
+    const kind = (ch) => {
+      if (KERN_PUNCT.includes(ch)) return 'p';
+      if (ch.toLowerCase() === ch.toUpperCase()) return '';
+      return ch === ch.toLowerCase() ? 'l' : 'u';
+    };
+    const caps = prof('H'), low = prof('n');
+    if (!caps || !low) return () => 0;
+    const ref = { u: profileGap(caps, caps), l: profileGap(low, low) };
+    return (a, b) => {
+      const pa = prof(a), pb = prof(b);
+      if (!pa || !pb) return 0;
+      const ka = pa.kind, kb = pb.kind;
+      if (!ka || !kb || (ka === 'p' && kb === 'p') || (ka === 'l' && kb === 'u')) return 0;
+      if (ka !== 'p' && kb !== 'p' && pa.script !== pb.script) return 0;
+      const gap = profileGap(pa, pb);
+      const want = ((ref[ka] || ref[kb]) + (ref[kb] || ref[ka])) / 2;
+      const floor = -0.24 * Math.min(pa.adv, pb.adv);
+      if (gap === Infinity) return Math.max(floor, -8);
+      let v = 0;
+      if (gap > want + 1) v = Math.max(floor, (want - gap) * 0.8);
+      else if (gap < 1) v = Math.min(8, 2 - gap);
+      return Math.abs(v) < 1 ? 0 : v;
+    };
+  }
+
   // Lay out a string. Returns polys in a coordinate space where y=0..100 is line one.
   function textPolys(str, style, glyphs, opts) {
     const st = withDefaults(style);
@@ -1902,8 +1991,12 @@
     const polys = [];
     let maxW = 0;
     const G = getGlobal();
+    const drawn = {};
+    const missing = new Set();
+    const kern = makeKerner(st, (ch) => drawn[ch] || (glyphs && glyphs[ch] ? glyphPolys(glyphs[ch], st, ch) : null));
     lines.forEach((line, li) => {
       let x = 0;
+      let prev = '';
       const lineY = li * lineH;
       for (const ch of line) {
         let g = glyphs && glyphs[ch];
@@ -1912,10 +2005,14 @@
           g = { w: base.w, s: base.s, diacritic: G.IRIS_DIACRITIC_MAP[ch] };
         }
         if (!g) {
+          if (ch.trim()) missing.add(ch);
           x += (st.monospace ? 60 : 32) * st.widthScale + st.spacing;
+          prev = '';
           continue;
         }
-        const r = glyphPolys(g, st, ch);
+        const r = drawn[ch] || (drawn[ch] = glyphPolys(g, st, ch));
+        if (prev) x += kern(prev, ch);
+        prev = ch;
         polys.push(...move(r.polys, x, lineY));
         x += r.adv;
       }
@@ -1934,7 +2031,7 @@
       }
       maxW = Math.max(maxW, x);
     });
-    return { polys, frame: { x: 0, y: 0, w: Math.max(maxW, 20), h: 100 + (lines.length - 1) * lineH } };
+    return { polys, missing: [...missing], frame: { x: 0, y: 0, w: Math.max(maxW, 20), h: 100 + (lines.length - 1) * lineH } };
   }
 
   // ---------- icons ----------
@@ -2205,6 +2302,92 @@
       return out;
     };
 
+    // An item's points after the body and detail size controls
+    const placed = (it) => {
+      const role = it.role || 'head';
+      let pts = it.pts.map((p) => p.slice());
+      const scaleWithParentBody = it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0 && items[it.parentIdx].role === 'body';
+      if ((role === 'body' || scaleWithParentBody) && Math.abs(effBodyScale - 1) > 0.01) {
+        pts = pts.map(([x, y]) => [jx + (x - jx) * effBodyScale, jy + (y - jy) * effBodyScale]);
+      }
+      if (role === 'detail' && Math.abs(effDetailScale - 1) > 0.01) {
+        const db = polyBounds(pts);
+        pts = pts.map(([x, y]) => [db.cx + (x - db.cx) * effDetailScale, db.cy + (y - db.cy) * effDetailScale]);
+      }
+      return pts;
+    };
+
+    // Is a filled contour really a drawn line? Measure straight across it from points along its edge:
+    // a line is about as wide as Font Awesome's pen (9.5 units) nearly everywhere.
+    const rayHit = (loops, px, py, dx, dy) => {
+      let hit = Infinity;
+      for (const loop of loops) {
+        for (let k = 0; k < loop.length; k++) {
+          const c = loop[k], d = loop[(k + 1) % loop.length];
+          const ex = d[0] - c[0], ey = d[1] - c[1];
+          const den = dx * ey - dy * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((c[0] - px) * ey - (c[1] - py) * ex) / den;
+          const v = ((c[0] - px) * dy - (c[1] - py) * dx) / den;
+          if (t > 0.05 && t < hit && v >= 0 && v <= 1) hit = t;
+        }
+      }
+      return hit;
+    };
+    const lineCache = {};
+    const lineLike = (shellIdx) => {
+      if (shellIdx in lineCache) return lineCache[shellIdx];
+      const loops = items.filter((o, i) => i === shellIdx || (o.parentIdx === shellIdx && o.area < 0)).map((o) => o.pts);
+      const everything = items.filter((o) => o.kind === 'contour').map((o) => o.pts);
+      const total = loops.reduce((sum, p) => sum + polyPerim(p, true), 0);
+      const step = total / 48;
+      const widths = [], gaps = [];
+      let along = step / 2;
+      for (const loop of loops) {
+        for (let i = 0; i < loop.length; i++) {
+          const a = loop[i], b = loop[(i + 1) % loop.length];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          for (; along < len; along += step) {
+            const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+            const px = a[0] + ux * along, py = a[1] + uy * along;
+            widths.push(rayHit(loops, px, py, -uy, ux));
+            gaps.push(rayHit(everything, px, py, uy, -ux));
+          }
+          along -= len;
+        }
+      }
+      widths.sort((x, y) => x - y);
+      gaps.sort((x, y) => x - y);
+      const rank = (f) => widths[Math.floor(widths.length * f)];
+      const dot = loops.length === 1 && total < rank(0.5) * 4.6;
+      const isLine = widths.length > 8 && rank(0.72) <= (dot ? 15 : 13) && rank(0.88) <= 20 && rank(0.25) > 2;
+      return (lineCache[shellIdx] = isLine ? { width: rank(0.5), thin: Math.min(rank(0.2), rank(0.06) * 1.6), gap: gaps[Math.floor(gaps.length * 0.12)], dot } : null);
+    };
+
+    // Redraw a line at width w: the contour and its holes grow or shrink together
+    const redrawLine = (shellIdx, line, w) => {
+      const loops = [shellIdx];
+      items.forEach((o, i) => {
+        const gone = (ov && ov.hiddenParts && ov.hiddenParts[o.role || 'head']) || (o.role === 'detail' && effDetailScale <= 0.05);
+        if (o.parentIdx === shellIdx && o.area < 0 && !gone) loops.push(i);
+      });
+      const round = st.cap === 'round' && st.join === 'round' && sharpAmt < 0.02;
+      const co = new ClipperLib.ClipperOffset(3, 12);
+      co.AddPaths(loops.map((i) => placed(items[i]).map(([x, y]) => ({ X: Math.round(x * 1000), Y: Math.round(y * 1000) }))),
+        round ? ClipperLib.JoinType.jtRound : ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
+      // Leave most of the gap to the neighbours open, and never thin a line away
+      const least = line.dot ? line.width * 0.12 : Math.max(0, line.thin - 1.3) / 2;
+      let change = Math.max(-least, Math.min(2.6, line.gap * 0.25, (w - line.width) / 2));
+      let out = new ClipperLib.Paths();
+      for (let tries = 0; tries < 5; tries++) {
+        co.Execute(out, change * 1000);
+        if (out.length === loops.length && out.filter(ClipperLib.Clipper.Orientation).length === 1) break;
+        change = tries < 3 ? change / 2 : 0;
+      }
+      return out.map((p) => p.map((q) => [q.X / 1000, q.Y / 1000]));
+    };
+
+
     const itemLayer = new Array(items.length).fill('pri');
     for (let idx = 0; idx < items.length; idx++) {
       const it = items[idx];
@@ -2232,15 +2415,7 @@
       if (ov && ov.hiddenParts && ov.hiddenParts[role]) { canUseExactSvg = false; continue; }
       if (role === 'detail' && effDetailScale <= 0.05) { canUseExactSvg = false; continue; }
 
-      let pts = it.pts.map((p) => p.slice());
-      const scaleWithParentBody = it.kind === 'contour' && it.area < 0 && it.parentIdx >= 0 && items[it.parentIdx].role === 'body';
-      if ((role === 'body' || scaleWithParentBody) && Math.abs(effBodyScale - 1) > 0.01) {
-        pts = pts.map(([x, y]) => [jx + (x - jx) * effBodyScale, jy + (y - jy) * effBodyScale]);
-      }
-      if (role === 'detail' && Math.abs(effDetailScale - 1) > 0.01) {
-        const db = polyBounds(pts);
-        pts = pts.map(([x, y]) => [db.cx + (x - db.cx) * effDetailScale, db.cy + (y - db.cy) * effDetailScale]);
-      }
+      const pts = placed(it);
 
       const ovMode = (ov && ov.partModes && ov.partModes[role]) || 'auto';
       // Cutouts inherit their parent's solid/outline mode so eyes, drum windows & tennis seams punch cleanly in Split Solid-Head/Body!
@@ -2286,6 +2461,10 @@
           return (2 * netA) / (netP || 1);
         };
         const ribbonThick = calcRibbonThick(it, idx);
+        // Artwork that is already a drawn line (arrows, angles, rings) rather than a filled shape.
+        // Letters and figures keep their hollow look.
+        const shellIdx = it.area < 0 && it.parentIdx >= 0 ? it.parentIdx : idx;
+        const line = !isSolid && icon.c !== 'Alphabet & Math' && dashMode === 'solid' && shellIdx >= 0 && lineLike(shellIdx);
         if (isSolid) {
           const rawDelta = Math.abs(effW - 9.5) > 1.2 ? (effW - 9.5) * 0.25 : 0;
           const wDelta = rawDelta < 0 ? Math.max(-meanThick * 0.32, rawDelta) : Math.min(3.5, rawDelta);
@@ -2303,7 +2482,10 @@
         } else {
           // Convert Bezier silhouette contour to crisp Regular / Light / Thin outline consistently across all icons!
           canUseExactSvg = false;
-          if (it.area < 0 && Math.abs(it.area) < 85) {
+          if (line) {
+            // One solid stroke at the pen's own width, matching icons that are drawn as strokes. Holes come with their shell.
+            if (shellIdx === idx) targetArr.push(...redrawLine(idx, line, effW));
+          } else if (it.area < 0 && Math.abs(it.area) < 85) {
             // Small interior cutout (like cat/ghost/octopus eyes!) becomes a positive solid pupil inside the hollow head!
             targetArr.push(orient(pts, true));
           } else if (it.area < 0 && meanThick < 6.5 && ribbonThick >= 11.4) {
@@ -2313,7 +2495,7 @@
             targetArr.push(orient(thinSlot, true));
           } else {
             // Unified vector outline across all filled glyphs & closed rings (0-9, a-z, icons), clamping wall weight on thin-walled rings!
-            const baseOutW = Math.max(1.3, effW * 0.56);
+            const baseOutW = Math.max(1.3, effW * 0.72);
             const outW = ribbonThick < 11.4 ? Math.min(ribbonThick * 0.37, baseOutW) : baseOutW;
             const insetTry = offsetPoly(pts, outW * 0.42);
             const sameSign = insetTry.length >= 3 && (it.area < 0 ? area(insetTry) < 0 : area(insetTry) > 0);
@@ -2327,7 +2509,7 @@
         const pol = (isSolid && it.isCutoutInSolid) ? false : true;
         const fPts = sharpAmt > 0.02 ? sharpenContours(pts, true, sharpAmt) : pts;
         if (!isSolid && !it.isSmallDot && Math.abs(area(fPts)) > 90) {
-          const outW = Math.max(1.3, effW * 0.58);
+          const outW = Math.max(1.3, effW * 0.72);
           const sp = strokeHelper(offsetPoly(fPts, outW * 0.4), true, outW);
           for (const p of sp) targetArr.push(orient(p, true));
         } else {
@@ -2488,6 +2670,7 @@
     }
     const size = o.size || 0;
     const wh = size ? ` width="${size}" height="${r2((size * vb[3]) / vb[2])}"` : '';
+    const toD = o.pathOf || pathD;
     let body = '';
     let defs = '';
     let clipAttr = '';
@@ -2496,8 +2679,14 @@
     const bgBadgeColor = (content.isBrand && st.useBrandColor && content.hex && st.badge !== 'none') ? content.hex : st.badgeColor;
 
     if (st.badge !== 'none') {
-      const id = 'iris-clip-' + ++uid;
-      defs = `<defs><clipPath id="${id}">${badgeShape(st.badge, cx, cy, side)}/></clipPath></defs>`;
+      // Clip only when something can reach past the badge edge
+      const reach = side / 2 / (st.badge === 'circle' ? Math.SQRT2 : 1);
+      const spills = st.shadow !== 'none' || minX < cx - reach || maxX > cx + reach || minY < cy - reach || maxY > cy + reach;
+      if (spills || !o.pathOf) {
+        const id = 'iris-clip-' + ++uid;
+        defs = `<defs><clipPath id="${id}">${badgeShape(st.badge, cx, cy, side)}/></clipPath></defs>`;
+        clipAttr = ` clip-path="url(#${id})"`;
+      }
       if (bStyle === 'outline') {
         const bw = r2(Math.max(2.5, side * 0.045));
         body += `${badgeShape(st.badge, cx, cy, side - bw)} fill="none" stroke="${bgBadgeColor}" stroke-width="${bw}"/>`;
@@ -2506,11 +2695,10 @@
       } else {
         body += `${badgeShape(st.badge, cx, cy, side)} fill="${bgBadgeColor}"/>`;
       }
-      clipAttr = ` clip-path="url(#${id})"`;
     }
     let inner = '';
-    const mainD = content.svgD || pathD(polys);
-    const secD = !content.isBrand && secPolys.length ? pathD(secPolys) : '';
+    const mainD = content.svgD || toD(polys);
+    const secD = !content.isBrand && secPolys.length ? toD(secPolys) : '';
     if (st.shadow !== 'none') {
       const a = st.shadowAngle * RAD;
       const dx = Math.cos(a) * st.shadowLen, dy = Math.sin(a) * st.shadowLen;
@@ -2520,7 +2708,7 @@
       } else {
         const allShadowSrc = secPolys.length ? secPolys.concat(polys) : polys;
         const sp = st.shadow === 'long' ? sweep(allShadowSrc, dx, dy) : move(allShadowSrc, dx, dy);
-        inner += `<path d="${pathD(sp)}" fill="${st.shadowColor}"${op}/>`;
+        inner += `<path d="${toD(sp)}" fill="${st.shadowColor}"${op}/>`;
       }
     }
     if (secD) {
@@ -2532,24 +2720,15 @@
       inner += `<path d="${secD}" fill="${secCol}"${opAttr}/>`;
     }
     if (mainD) inner += `<path d="${mainD}" fill="${fgColor}"/>`;
-    body += `<g${clipAttr}>${inner}</g>`;
+    body += clipAttr || !o.pathOf ? `<g${clipAttr}>${inner}</g>` : inner;
     const bg = o.background ? `<rect x="${r2(vb[0])}" y="${r2(vb[1])}" width="${r2(vb[2])}" height="${r2(vb[3])}" fill="${o.background}"/>` : '';
+    if (o.parts) return { viewBox: vb.map(r2).join(' '), content: defs + body };
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(r2).join(' ')}"${wh}>${defs}${bg}${body}</svg>`;
-  }
-
-  // ---------- font outlines ----------
-  function toFontContours(polys, mode, xShift = 0) {
-    const base = mode === 'icon' ? 80 : BASELINE;
-    return polys.map((p) => {
-      const isPos = area(p) >= 0;
-      const q = p.map(([x, y]) => [Math.round((x + xShift) * 10), Math.round((base - y) * 10)]);
-      return orient(q, isPos);
-    });
   }
 
   return {
     DEFAULT_STYLE, WEIGHT_CLASSES, WIDTH_CLASSES, GUIDES, withDefaults, expand, parseSvgPath, strokePolys,
-    glyphPolys, textPolys, glyphScript, filterGlyphsByScripts,
-    isBrandIcon, iconPolys, composeSvg, pathD, toFontContours, orient, area,
+    glyphPolys, textPolys, makeKerner, glyphScript, filterGlyphsByScripts,
+    isBrandIcon, iconPolys, composeSvg, pathD, orient, area,
   };
 });

@@ -25,6 +25,7 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
 - Vertical stems should END exactly on a guide line (y=15, 42, 75, 95): the engine auto-adds
   serifs to open-stroke ends that sit on a guide and run steeply vertical.
 - Round letters: use `arc` items (full circle = `["arc",cx,cy,rx,ry,0,360]`, one stroke, no "z" needed).
+- `k` = optional pen scale for one glyph, such as `0.6` for a superscript figure.
 - Default pen is ~8 units wide, so keep strokes >= 14 units apart or counters will fill in.
 
 ## Icons (`web/data/icons-*.js`)
@@ -39,5 +40,15 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
   - `["f", pt, pt, ..., "z"]` filled polygon (no outline).
   - `["c", cx, cy, r, fill]` circle; fill 1 = solid disc, 0 = ring (stroked).
   - `["r", x, y, w, h, fill]` rectangle; fill 1 = solid, 0 = stroked outline.
+  - `["p", d, viewW, viewH, role]` filled SVG path. `d` is path data in a `viewW` by `viewH` box, scaled to fit.
+  - `["sp", d, viewW, viewH, role]` stroked SVG path, drawn with the current pen.
+- `role` is optional: `"@body"`, `"@head"` or `"@detail"`. Duotone and the part controls use it.
 - Draw inside x,y = 12 .. 88 so there is room for badge/shadow. Mostly outline-style icons
   (stroke width default 8) with a few solid accents; icon should read clearly at 24px.
+
+## Names and font codes
+- `web/data/icon-codes.js` gives each icon its font code. Run `node tools/gen-codes.js` after you add icons.
+  Never change, reuse or remove a code: published kits depend on them. `npm run check` fails if one moves.
+- `web/data/icon-aliases.js` lists other names for an icon, so one drawing is stored once.
+  `node tools/gen-aliases.js <folder>` rebuilds it from an unpacked `@fortawesome/fontawesome-free` package.
+- Artwork from another project must be listed in `web/js/licenses.js` and `THIRD_PARTY_NOTICES.md`.
