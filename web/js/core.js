@@ -159,33 +159,37 @@
     return grid;
   }
 
-  function pixelizePolys(polys, step = 4.2) {
+  function pixelizePolys(polys, step = 4.2, grid0 = null) {
     if (!polys.length) return [];
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     for (const p of polys) for (const [x, y] of p) {
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
-    const x0 = Math.floor(minX / step) * step - step;
-    const y0 = Math.floor(minY / step) * step - step;
+    // Letters bring the line their pixels stand on, so stems and baselines agree from letter to letter
+    const x0 = (grid0 === null ? Math.floor(minX / step) * step : minX) - step;
+    const y0 = (grid0 === null ? Math.floor(minY / step) * step : grid0 - Math.ceil((grid0 - minY) / step) * step) - step;
     const w = Math.max(1, Math.ceil((maxX - x0) / step) + 1);
     const h = Math.max(1, Math.ceil((maxY - y0) / step) + 1);
     const grid = rasterizeMask(polys, x0, y0, w, h, step);
-    const out = [];
-    const gap = step * 0.04; // subtle crisp pixel definition
+    const K = 1000, L = ClipperLib, rows = [], out = new L.Paths(), nz = L.PolyFillType.pftNonZero;
+    const at = (v) => Math.round(v * K);
     for (let gy = 0; gy < h; gy++) {
       let gx = 0;
       while (gx < w) {
         if (!grid[gy * w + gx]) { gx++; continue; }
         let end = gx + 1;
         while (end < w && grid[gy * w + end]) end++;
-        const rx0 = x0 + gx * step + gap, rx1 = x0 + end * step - gap;
-        const ry0 = y0 + gy * step + gap, ry1 = y0 + (gy + 1) * step - gap;
-        out.push(orient([[rx0, ry0], [rx1, ry0], [rx1, ry1], [rx0, ry1]], true));
+        const rx0 = at(x0 + gx * step), rx1 = at(x0 + end * step), ry0 = at(y0 + gy * step), ry1 = at(y0 + (gy + 1) * step);
+        rows.push([{ X: rx0, Y: ry0 }, { X: rx1, Y: ry0 }, { X: rx1, Y: ry1 }, { X: rx0, Y: ry1 }]);
         gx = end;
       }
     }
-    return out;
+    // One solid shape: separate rows would show hairlines between them
+    const c = new L.Clipper();
+    c.AddPaths(rows, L.PolyType.ptSubject, true);
+    c.Execute(L.ClipType.ctUnion, out, nz, nz);
+    return out.map((p) => p.map((q) => [q.X / K, q.Y / K]));
   }
 
   // Shared directed boundary edge tracer (CW around filled 1s, CCW around interior 0 holes)
@@ -244,21 +248,18 @@
   }
 
   // Merge overlapping cutout stroke quads into clean non-overlapping negative contours (prevents -1-1=-2 nonzero refill glitches!)
-  function booleanUnionCutouts(polys) {
-    if (!polys.length) return [];
-    const posSrc = polys.map((p) => orient(p.map((pt) => pt.slice()), true));
-    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-    for (const p of posSrc) for (const [x, y] of p) {
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (y < minY) minY = y; if (y > maxY) maxY = y;
-    }
-    const step = 0.65;
-    const x0 = Math.floor(minX) - 2, y0 = Math.floor(minY) - 2;
-    const w = Math.min(200, Math.max(4, Math.ceil((maxX - x0 + 2) / step)));
-    const h = Math.min(200, Math.max(4, Math.ceil((maxY - y0 + 2) / step)));
-    const mask = rasterizeMask(posSrc, x0, y0, w, h, step);
-    const merged = traceMaskContours(mask, x0, y0, w, h, step, 1.5);
-    return merged.map((c) => orient(c, area(c) < 0));
+  function booleanUnionCutouts(polys, shells) {
+    const K = 1000, L = ClipperLib, c = new L.Clipper(), cut = new L.Paths(), out = new L.Paths(), nz = L.PolyFillType.pftNonZero;
+    const add = (list, type) => {
+      for (const p of list) if (p.length > 2) c.AddPath(orient(p.slice(), true).map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) })), type, true);
+    };
+    add(polys, L.PolyType.ptSubject);
+    if (!shells.length) return [];
+    // Only where there is something to cut from
+    for (const p of shells) if (p.length > 2) c.AddPath(p.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) })), L.PolyType.ptClip, true);
+    c.Execute(L.ClipType.ctIntersection, cut, nz, nz);
+    for (const p of L.Clipper.CleanPolygons(cut, 0.02 * K)) if (p.length > 2 && Math.abs(L.Clipper.Area(p)) > 0.3 * K * K) out.push(p.map((q) => [q.X / K, q.Y / K]));
+    return out.map((p) => p.reverse());
   }
 
   // Hollow and inline letters: the merged shape with an exact inset of itself cut out
@@ -348,12 +349,17 @@
   // Preserves true circles/ovals (like user head or lens) unless amount > 0.65 (Low-Poly mode).
   function sharpenContours(pts, closed, amount) {
     if (amount <= 0.02 || pts.length < 5) return pts;
+    if (closed && pts.length >= 12) {
+      // A circle has no corners to sharpen
+      const b = polyBounds(pts), r = pts.map(([x, y]) => Math.hypot(x - b.cx, y - b.cy)), max = Math.max(...r);
+      if (max - Math.min(...r) < max * 0.04) return pts;
+    }
     let cur = pts;
-    if (closed && cur.length >= 6) {
+    if (cur.length >= 6) {
       const n = cur.length;
       const minEdge = 2.6;
       const isStraightSeg = new Array(n).fill(false);
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
         const a = cur[i], b = cur[(i + 1) % n];
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= minEdge) isStraightSeg[i] = true;
       }
@@ -363,7 +369,7 @@
         const maxArcLen = 4.5 + amount * (amount >= 0.45 ? 14 : 11);
         const skip = new Set();
         const replacements = new Map();
-        for (let si = 0; si < segIndices.length; si++) {
+        for (let si = 0; si < segIndices.length - (closed ? 0 : 1); si++) {
           const s1 = segIndices[si];
           const s2 = segIndices[(si + 1) % segIndices.length];
           if (s1 === s2) continue;
@@ -410,7 +416,21 @@
       }
     }
     if (amount > 0.65) {
-      return simplifyPts(cur, closed, (amount - 0.6) * 6.5);
+      // Straight sides stay where they are; only the curves between them turn into facets
+      const n = cur.length, eps = (amount - 0.6) * 6.5, keep = new Set(closed ? [] : [0, n - 1]);
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        const j = (i + 1) % n;
+        if (Math.hypot(cur[j][0] - cur[i][0], cur[j][1] - cur[i][1]) >= 7) { keep.add(i); keep.add(j); }
+      }
+      if (keep.size < 2) return simplifyPts(cur, closed, eps);
+      const at = [...keep].sort((a, b) => a - b), out = [];
+      for (let k = 0; k < at.length - (closed ? 0 : 1); k++) {
+        const a = at[k], b = at[(k + 1) % at.length];
+        const run = b > a ? cur.slice(a, b + 1) : cur.slice(a).concat(cur.slice(0, b + 1));
+        out.push(...(run.length > 2 ? rdpOpen(run, eps) : run).slice(0, -1));
+      }
+      if (!closed) out.push(cur[n - 1]);
+      return out.length >= (closed ? 3 : 2) ? out : cur;
     }
     return cur;
   }
@@ -557,7 +577,7 @@
 
   const r3 = (n) => Math.round(n * 1000) / 1000;
 
-  function parseSvgPath(d, vbW = 24, vbH = 24, targetSpan = 76, keepOpen = false) {
+  function parseSvgPath(d, vbW = 24, vbH = 24, targetSpan = 76, keepOpen = false, asDrawn = false) {
     const s = String(d || '');
     const len = s.length;
     let idx = 0;
@@ -742,21 +762,36 @@
     finishSub();
 
     // Normalize polygon winding by true ray-cast containment depth so .otf CFF contours & nonzero fills both work
-    const meta = rawPolys.map((p) => ({ p, absA: Math.abs(area(p)) }));
-    const oriented = meta.map((m, i) => {
+    const meta = rawPolys.map((p) => ({ p, absA: Math.abs(area(p)), b: polyBounds(p) }));
+    // Outlines that cross each other have no depth: merge them the way a browser fills them
+    const crossing = rawPolys.length > 1 && meta.some((m) => meta.some((o) => {
+      if (o === m || o.absA < m.absA || m.b.minX > o.b.maxX || m.b.maxX < o.b.minX || m.b.minY > o.b.maxY || m.b.maxY < o.b.minY) return false;
+      let hits = 0;
+      for (let k = 0; k < 16; k++) if (pointInPoly(m.p[Math.floor((k * m.p.length) / 16)], o.p)) hits++;
+      return hits > 0 && hits < 16;
+    }));
+    let faithful = true; // do the holes also show with the winding of the source?
+    const oriented = crossing ? null : meta.map((m, i) => {
       const p = m.p;
       const samples = [p[0], p[Math.floor(p.length / 3)], p[Math.floor((2 * p.length) / 3)]];
-      let depth = 0;
+      let depth = 0, turns = Math.sign(area(p));
       for (let j = 0; j < meta.length; j++) {
         if (i === j || meta[j].absA <= m.absA * 1.01) continue;
         let hits = 0;
         for (const sp of samples) if (pointInPoly(sp, meta[j].p)) hits++;
-        if (hits >= 2) depth++;
+        if (hits >= 2) { depth++; turns += Math.sign(area(meta[j].p)); }
       }
+      if ((turns === 0) !== (depth % 2 === 1)) faithful = false;
       return orient(p.slice(), depth % 2 === 0);
     });
-
-    return { polys: oriented, svgD: svgCmds, subpaths };
+    if (crossing || (asDrawn && !faithful)) {
+      const K = 1000, L = ClipperLib, c = new L.Clipper(), out = new L.Paths(), nz = L.PolyFillType.pftNonZero;
+      c.AddPaths(rawPolys.map((p) => p.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) }))), L.PolyType.ptSubject, true);
+      c.Execute(L.ClipType.ctUnion, out, nz, nz);
+      const merged = L.Clipper.CleanPolygons(out, 0.02 * K).filter((p) => p.length > 2 && Math.abs(L.Clipper.Area(p)) > 0.05 * K * K);
+      return { polys: merged.map((p) => p.map((q) => [q.X / K, q.Y / K])), svgD: svgCmds, subpaths };
+    }
+    return { polys: oriented, svgD: faithful ? svgCmds : '', subpaths };
   }
 
   // Split polyline into dashes or dots so strokeDash works identically in SVG, PNG, and OpenType fonts!
@@ -836,6 +871,12 @@
       return out;
     }
     const n = pts.length;
+    // A line without length is a dot: flat ends would leave nothing of it
+    if (cap === 'butt' && !closed) {
+      let len = 0;
+      for (let i = 1; i < n; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (len < 0.6) return strokePolys([pts[0]], false, w, 'butt', join);
+    }
     const segCount = closed ? n : n - 1;
     const dirs = [];
     for (let i = 0; i < segCount; i++) {
@@ -1697,7 +1738,7 @@
         const straight = len > 5 || Math.abs(dx) < Math.abs(dy) * 0.12;
         if (Math.abs(dy) >= Math.abs(dx) * 0.52 && straight && (dy > 0 ? nearCap || nearX : nearBase || nearDesc)) {
           if ((ch === 't' || ch === 'T' || ch === '4' || ch === 'Т' || ch === 'т') && (nearCap || nearX) && (meetsOther || ch === 't')) continue;
-          if (ch === '1' || (ch === 'y' && nearBase) || (noHead.includes(ch) && nearX) || (noFoot.includes(ch) && nearBase)) continue;
+          if (ch === '1' || ch === '7' || (ch === 'y' && nearBase) || (noHead.includes(ch) && nearX) || (noFoot.includes(ch) && nearBase)) continue;
           const guide = nearCap ? yTopCap : nearX ? xTop : nearBase ? yBase : yDesc;
           // Skip pointed V/W/N bottom vertices where two strokes meet
           if ((ch === 'V' || ch === 'W' || ch === 'v' || ch === 'w') && nearBase) continue;
@@ -2295,6 +2336,7 @@
       // The flag of 1 is cut upright, so its lower corner never grazes the stem
       if (!last && isFlag1(s.pts) && effCap !== 'round') return { p, u: [0, 1] };
       if (site) return { p, u: [-d[1], d[0]] };
+      if ('/\\⁄'.includes(baseCh) && effCap !== 'round') return { p, u: [1, 0] }; // slashes stand level at both ends
       const tee = isScript ? null : findTee(strokes, s, last, p, d);
       if (tee) return tee;
       if (!ductus && !isScript && effCap !== 'round') {
@@ -2428,7 +2470,7 @@
     // Apply generative glyph effects: 8-bit Pixel, Boolean Hollow Outline (Star Wars Hollow!), Medial Inline (Tron/Jurassic!), Horizon Speed-Cut (Blade Runner!)
     let finalGlyphPolys = polys;
     if (st.sciFiMode === 'pixel-8bit' || st.pixelMode) {
-      finalGlyphPolys = pixelizePolys(finalGlyphPolys, 4.2);
+      finalGlyphPolys = pixelizePolys(finalGlyphPolys, (stemW / Math.max(1, Math.round(stemW / 4.2))) * 0.999, outBase);
     } else if (st.glyphEffect === 'outline') {
       finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'outline', Math.max(1.5, Math.min(2.2, wBase * 0.20)));
     } else if (st.glyphEffect === 'inline') {
@@ -2665,7 +2707,7 @@
       const svgDParts = [];
       for (const sh of icon.s) {
         if (sh[0] === 'p') {
-          const parsed = parseSvgPath(sh[1], typeof sh[2] === 'number' ? sh[2] : 24, typeof sh[3] === 'number' ? sh[3] : 24);
+          const parsed = parseSvgPath(sh[1], typeof sh[2] === 'number' ? sh[2] : 24, typeof sh[3] === 'number' ? sh[3] : 24, undefined, false, true);
           polys.push(...parsed.polys);
           if (parsed.svgD) svgDParts.push(parsed.svgD);
         }
@@ -3114,8 +3156,8 @@
       }
     }
 
-    const priMergedCuts = priCutouts.length ? booleanUnionCutouts(priCutouts) : [];
-    const secMergedCuts = secCutouts.length ? booleanUnionCutouts(secCutouts) : [];
+    const priMergedCuts = priCutouts.length ? booleanUnionCutouts(priCutouts, priPolys) : [];
+    const secMergedCuts = secCutouts.length ? booleanUnionCutouts(secCutouts, secPolys) : [];
 
     // Promote single-shell contained icons (dice-1..6, badge-$, shield-check, pi-square) into real two-layer Duotone!
     if ((pStyle === 'duotone' || pStyle === 'two-color' || pStyle === 'duotone-reverse') && secPolys.length === 0 && priMergedCuts.length > 0 && priPolys.length > 0) {

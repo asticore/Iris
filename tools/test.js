@@ -173,10 +173,24 @@ const nasaA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'nasa-worm', cap: 
 assert.strictEqual(nasaA.strokeCount, 1, 'NASA Worm A uses single crossbar-less rounded arch');
 
 const pixA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'pixel-8bit' }, 'A');
-assert(pixA.polys.length >= 6 && pixA.polys.every((p) => p.length === 4), '8-bit pixel mode emits crisp axis-aligned pixel rectangles');
+const squareSides = (polys) => polys.every((p) => p.every((a, i) => { const b = p[(i + 1) % p.length]; return Math.abs(a[0] - b[0]) < 0.01 || Math.abs(a[1] - b[1]) < 0.01; }));
+assert(squareSides(pixA.polys) && pixA.polys.flat().length > 30, '8-bit pixel mode draws one shape with square steps');
+assert(pixA.polys.filter((p) => C.area(p) > 0).length === 1, 'pixel rows are merged, so no hairlines show between them');
 
 const pixOcto = C.iconPolys(window.IRIS_ICONS.octopus, { fillMode: 'solid', weight: 10, pixelMode: true }, 'octopus');
-assert(pixOcto.polys.length >= 8 && pixOcto.polys.every((p) => p.length === 4), 'icon pixelMode voxelizes non-brand icons into 8-bit pixel runs');
+assert(squareSides(pixOcto.polys) && pixOcto.polys.flat().length > 30, 'icon pixelMode turns non-brand icons into square pixels');
+
+// Solid icons cut smooth holes, flat line ends keep single dots, and crossing outlines fill like in a browser
+const avocado = window.IrisOutline.union(C.iconPolys(window.IRIS_ICONS.avocado, { fillMode: 'solid', weight: 9.5 }, 'avocado').polys).find((p) => C.area(p) < 0);
+const [ax, ay] = [0, 1].map((k) => (Math.min(...avocado.map((p) => p[k])) + Math.max(...avocado.map((p) => p[k]))) / 2);
+const radii = avocado.map((p) => Math.hypot(p[0] - ax, p[1] - ay));
+assert(Math.max(...radii) - Math.min(...radii) < 0.3, 'a round hole in a solid icon is round');
+const dotted = (cap) => window.IrisOutline.union(C.iconPolys(window.IRIS_ICONS['percent-diamond'], { weight: 8, cap, join: 'miter' }, 'percent-diamond').polys).filter((p) => C.area(p) > 0).length;
+assert.strictEqual(dotted('butt'), dotted('round'), 'dots survive flat line ends');
+const crossed = C.parseSvgPath('M4 4h10v10h-10zM10 10h10v10h-10z', 24, 24);
+assert.strictEqual(crossed.polys.length, 1, 'two crossing squares make one shape without a hole');
+const book = C.iconPolys(window.IRIS_ICONS['book-headphones'], { weight: 8, cornerSharpness: 1 }, 'book-headphones').polys.flat();
+assert(book.some((p) => Math.abs(p[1] - Math.max(...book.map((q) => q[1]))) < 0.01 && p[0] > 60) && book.some((p) => Math.abs(p[1] - Math.max(...book.map((q) => q[1]))) < 0.01 && p[0] < 50), 'sharpened icons keep straight sides level');
 
 const lcd8 = C.glyphPolys(window.IRIS_GLYPHS['8'], { sciFiMode: 'lcd-7seg' }, '8');
 assert.strictEqual(lcd8.strokeCount, 8, 'LCD 14-segment mode maps 8 to digital LED segments');
