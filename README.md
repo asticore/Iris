@@ -11,10 +11,10 @@ restyles **all** of them at once and exports the result.
 - Type: **serifs** (size/thickness), contrast, slant, width, letter spacing, kerning
 - **Badge** (icons only): circle / rounded square / square, any color
 - **Flat shadow** (icons only): single offset or long sweep, color, angle, length, opacity
-- Presets, state remembered in localStorage
+- 62 typeface presets, [measured letter by letter against open fonts](docs/PRESETS.md), and icon presets. State is remembered in localStorage
 
 ## What is included
-- 4,664 icons that answer to 5,623 names. Every Font Awesome Free name works, brands included.
+- 4,674 icons that answer to 5,626 names. Every Font Awesome Free name works, brands included.
 - Latin with accents, Greek and Cyrillic letters, figures, punctuation, currency signs and symbols.
 
 ## What you can export

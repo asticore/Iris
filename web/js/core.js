@@ -85,7 +85,7 @@
     return { pts, closed, part };
   }
 
-  // Exact Sutherland-Hodgman horizontal band clipper (for Blade Runner / Synthwave horizon speed-cuts!)
+  // Horizontal band clipper for the 'horizon-cut' effect
   function clipPolyY(poly, yMin, yMax) {
     const clipEdge = (pts, keepFn, intersectY) => {
       if (!pts.length) return [];
@@ -123,7 +123,7 @@
   }
 
   // Fast pure-JS scanline rasterizer + distance transform + contour/pixel builder
-  // Powers: 8-bit Pixel/Minecraft mode, Star Wars Hollow Boolean Outline, and Tron/Jurassic Medial Inline!
+  // Used by pixel mode and by the outline and inline effects
   function rasterizeMask(polys, x0, y0, w, h, step) {
     const grid = new Uint8Array(w * h);
     for (let gy = 0; gy < h; gy++) {
@@ -188,6 +188,14 @@
     // One solid shape: separate rows would show hairlines between them
     const c = new L.Clipper();
     c.AddPaths(rows, L.PolyType.ptSubject, true);
+    c.Execute(L.ClipType.ctUnion, out, nz, nz);
+    return out.map((p) => p.map((q) => [q.X / K, q.Y / K]));
+  }
+
+  // Merges boxes into one outline
+  function joinRects(rects) {
+    const K = 1000, L = ClipperLib, out = new L.Paths(), nz = L.PolyFillType.pftNonZero, c = new L.Clipper();
+    c.AddPaths(rects.map((r) => r.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) }))), L.PolyType.ptSubject, true);
     c.Execute(L.ClipType.ctUnion, out, nz, nz);
     return out.map((p) => p.map((q) => [q.X / K, q.Y / K]));
   }
@@ -278,6 +286,65 @@
       .filter((p) => p.length >= 3 && Math.abs(L.Clipper.Area(p)) > (flip ? 2.5 : 0.05) * K * K)
       .map((p) => { const q = p.map((v) => [v.X / K, v.Y / K]); return flip ? q.reverse() : q; });
     return back(outer, false).concat(back(inner, true));
+  }
+
+  // Merge the strokes of a letter, and turn the small steps where one stroke runs into another into smooth curves
+  function evenSteps(polys, most) {
+    const K = 1000, L = ClipperLib, c = new L.Clipper(), all = new L.Paths(), nz = L.PolyFillType.pftNonZero;
+    if (!polys.length) return polys;
+    c.AddPaths(polys.map((p) => p.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) }))), L.PolyType.ptSubject, true);
+    c.Execute(L.ClipType.ctUnion, all, nz, nz);
+    return L.Clipper.CleanPolygons(all, 0.02 * K).filter((p) => p.length > 2).map((path) => {
+      let p = path.map((v) => [v.X / K, v.Y / K]);
+      for (let round = 0; round < 8; round++) {
+        const n = p.length, len = [], turn = [];
+        for (let i = 0; i < n; i++) len.push(Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]));
+        for (let i = 0; i < n; i++) {
+          const a = p[(i + n - 1) % n], b = p[i], d = p[(i + 1) % n], ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - b[0], vy = d[1] - b[1];
+          turn.push(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / RAD);
+        }
+        const corner = (i) => Math.abs(turn[(i + n) % n]) > 28;
+        let done = true;
+        for (let i = 0; i < n && done; i++) {
+          if (!corner(i)) continue;
+          // A step: within a short way the outline turns, and turns back to where it was heading
+          let j = i, gap = 0, sum = turn[i], found = false;
+          while (!found && j < i + n - 3) {
+            gap += len[j % n]; j++;
+            if (gap > most) break;
+            sum += turn[j % n];
+            found = corner(j) && turn[i] * turn[j % n] < 0 && Math.abs(sum) <= 60;
+          }
+          if (!found) continue;
+          // Walk along both sides as far as the curve needs, but never round the next corner
+          const walk = (from, dir) => {
+            const want = Math.max(2.5, gap * 5); let k = from, left = want;
+            for (;;) {
+              const l = len[((dir > 0 ? k : k - 1) + 2 * n) % n], a = p[(k + 2 * n) % n], b = p[(k + dir + 2 * n) % n];
+              if (l >= left) { const f = left / l; return { k, p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], d: [(b[0] - a[0]) / l, (b[1] - a[1]) / l], run: want }; }
+              left -= l; k += dir;
+              if ((corner(k) && (want - left > 0.6 || Math.abs(k - from) > 2)) || Math.abs(k - from) > n / 3) return { k: k - dir, p: b, d: [(b[0] - a[0]) / (l || 1), (b[1] - a[1]) / (l || 1)], run: want - left, end: true };
+            }
+          };
+          const f = walk(i, -1), g = walk(j, 1);
+          if (f.run < gap * 1.2 || g.run < gap * 1.2 || f.run < 0.8 || g.run < 0.8) continue;
+          const reach = Math.hypot(g.p[0] - f.p[0], g.p[1] - f.p[1]) * 0.4, mid = [];
+          const q1 = [f.p[0] - f.d[0] * reach, f.p[1] - f.d[1] * reach], q2 = [g.p[0] - g.d[0] * reach, g.p[1] - g.d[1] * reach];
+          const parts = Math.min(f.run, g.run) < gap * 3 ? 1 : 8; // too little room for a curve: a straight line
+          for (let s = 0; s <= parts; s++) {
+            const u = s / parts, v = 1 - u, A = v * v * v, B = 3 * v * v * u, C = 3 * v * u * u, D = u * u * u;
+            mid.push([A * f.p[0] + B * q1[0] + C * q2[0] + D * g.p[0], A * f.p[1] + B * q1[1] + C * q2[1] + D * g.p[1]]);
+          }
+          // Keep what lies outside both walks
+          const keep = [], first = g.k + 1 + (g.end ? 1 : 0), last = f.k - 1 - (f.end ? 1 : 0) + n;
+          for (let k = first; k <= last; k++) keep.push(p[(k + 2 * n) % n]);
+          if (keep.length + mid.length < 4) continue;
+          p = keep.concat(mid); done = false;
+        }
+        if (done) break;
+      }
+      return p;
+    });
   }
 
   // Remove slivers thinner than t, keeping all other edges where they are
@@ -1003,9 +1070,14 @@
     for (let i = 0; i < S; i++) {
       const a = pts[i], b = pts[(i + 1) % N], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6;
       const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], n = [-d[1], d[0]];
-      segs.push({ a, b, d, n, t: o.pen ? o.pen.touch(n) : null, len, h: o.half(n, d), x0: 0, x1: 0, cuts: [] });
+      segs.push({ a, b, d, n, t: o.pen ? o.pen.touch(n) : null, len, h: o.half(n, d) * (o.taper ? o.taper((i + 0.5) / S) : 1), x0: 0, x1: 0, cuts: [] });
     }
-    for (const g of segs) if (!g.t) g.t = [g.n[0] * g.h, g.n[1] * g.h];
+    // Without a pen the edges lie square to the line, unless o.touch(n) says where a slanted nib leaves its edge
+    segs.forEach((g, i) => {
+      if (g.t) return;
+      const k = o.touch ? o.touch(g.n) : null, f = o.taper ? o.taper((i + 0.5) / S) : 1;
+      g.t = k ? [k[0] * f, k[1] * f] : [g.n[0] * g.h, g.n[1] * g.h];
+    });
     const wide = o.pen ? o.pen.max : 0;
     const fills = []; // { i: index of the vertex they sit on, poly }
     const joint = (v, vi, A, B) => {
@@ -1023,7 +1095,12 @@
         // tighter than the line, that edge stops at the centre of the turn, or it would fray.
         const nx = A.n[0] + B.n[0], ny = A.n[1] + B.n[1], nl = Math.hypot(nx, ny), m = (A.h + B.h) / 2;
         const inner = turn > 0.5 ? Math.min(1, (A.len + B.len) / 2 / (turn * RAD) / m) : 1;
-        const e = [at(v, [nx / nl, ny / nl], m * (cr > 0 ? inner : 1)), at(v, [nx / nl, ny / nl], -m * (cr > 0 ? 1 : inner))];
+        let side = [(nx / nl) * m, (ny / nl) * m];
+        if (o.touch) {
+          const k = o.touch([nx / nl, ny / nl]), f = m / Math.max(1e-6, o.half([nx / nl, ny / nl], A.d));
+          side = [k[0] * f, k[1] * f];
+        }
+        const e = [at(v, side, cr > 0 ? inner : 1), at(v, side, -(cr > 0 ? 1 : inner))];
         A.e1 = e; B.e0 = e;
         return;
       }
@@ -1186,17 +1263,25 @@
     stemFlare: 0, tittleStyle: 'round', // 'round' | 'square' | 'diamond'
     contrast: 0, stressAngle: 0, reverseContrast: false,
     slant: 0, italic: false, italicAngle: 12,
+    boldGain: 0.85, boldWidth: 0.5, // how fast stems and widths grow from Regular to Black
+    capWeight: 1, roundWeight: 1, // how much heavier capitals and round strokes are than straight small letters
+    overshoot: 1, // how far curves rise past flat letters
+    fit: null, // proportions of single letters: { [ch]: [width factor, extra space left, extra space right] }
     widthScale: 1, roundness: 1, cornerChamfer: 0, taper: 0, aperture: 'auto', // 'auto' | 'closed' | 'semi' | 'open'
     xHeightScale: 1.15, ascenderScale: 1, descenderScale: 1, lineHeight: 1.16,
     crossbarShift: 0, spacing: 0,
-    kerning: true, monospace: false, stencil: false, smallCaps: false, allCaps: false,
+    kerning: true, monospace: false, stencil: false, smallCaps: false, smallCapHeight: 0.7, allCaps: false,
     archetype: 'serif', scriptMode: 'none', // 'none' | 'handwritten' | 'casual' | 'formal'
-    sciFiMode: 'none', // 'none' | 'galactic' | 'cyber-chamfer' | 'nasa-worm' | 'pixel-8bit' | 'lcd-7seg'
+    sciFiMode: 'none', // 'none' | 'galactic' | 'cyber-chamfer' | 'tube' | 'pixel-8bit' | 'lcd-7seg'
     glyphEffect: 'solid', // 'solid' | 'outline' | 'inline' | 'horizon-cut'
     spurBar: 0, topBar: 'none', // 'none' | 'overline' | 'underline' | 'frame'
     // letterform alternates
     aStyle: 'auto', gStyle: 'auto', mStyle: 'auto', rStyle: 'auto', gCapStyle: 'auto', qStyle: 'auto', yStyle: 'auto',
     iCapStyle: 'auto', lStyle: 'auto', zeroStyle: 'plain', sevenStyle: 'plain', zStyle: 'plain',
+    forms: null, // alternate drawings of single letters: { [ch]: name in IRIS_GLYPH_ALTS }
+    terminals: 'angled', // how open curves end: 'angled' (square to the stroke) | 'level' | 'upright'
+    apex: 'flat', // tops and feet of A, M, N, V, W: 'flat' | 'pointed'
+    figures: 'lining', // 'lining' | 'oldstyle'
     // per-character overrides: { [ch]: { serifs: { [id]: bool }, hiddenStrokes: { [idx]: bool }, variant: string } }
     glyphOverrides: null,
     // composition
@@ -1220,7 +1305,11 @@
     { n: 7, id: 'expanded', css: 'expanded', name: 'Expanded', label: 'Wide / Expanded (125%)', mult: 1.25 },
   ];
 
-  const withDefaults = (s) => Object.assign({}, DEFAULT_STYLE, s || {});
+  const withDefaults = (s) => {
+    const st = Object.assign({}, DEFAULT_STYLE, s || {});
+    if (st.sciFiMode === 'nasa-worm') st.sciFiMode = 'tube'; // name used before 0.3.0
+    return st;
+  };
 
   // ---------- anatomical serif polygon builders ----------
   // Builds a single serif/beak/ball polygon in un-contrasted glyph space (so broad-nib contrast won't crush thin serifs to 0)
@@ -1302,6 +1391,7 @@
         // The curve is cut upright and the beak hangs from that cut towards the middle of the letter
         const dY = anchor.dirY || 1, run = Math.max(0.35, Math.abs(anchor.dx || 1));
         const up = (anchor.halfW || horizW / 2) / run; // half the height of the cut
+        const hang = Math.max(1.4, bLen * 0.62 - Math.max(0, up - 3.4) * 1.1); // heavy curves leave less room for it
         const lean = (anchor.dy || 0) / (anchor.dx || 1);
         const thick = style === 'hairline' ? bThick : style === 'slab' || style === 'rounded-slab' ? bThick * 0.9 : bThick * 1.1;
         const back = thick + Math.max(1.2, brH * 0.5);
@@ -1313,8 +1403,8 @@
         };
         return [orient([
           [x, y - dY * up * 0.3],
-          [x, y + dY * (up + bLen * 0.62)],
-          [x - signX * thick, y + dY * (up + bLen * 0.62)],
+          [x, y + dY * (up + hang)],
+          [x - signX * thick, y + dY * (up + hang)],
           mid(back),
           mid(back * 0.5),
         ], true)];
@@ -1470,7 +1560,7 @@
     return out;
   }
 
-  // Sci-Fi / Pop-Culture specialized base skeletons (full Star Wars Galactic A-Z + 0-9, full NASA Worm A-Z, 14-Segment LCD)
+  // Base drawings for the sci-fi modes: galactic A-Z and 0-9, tube A-Z, 14-segment display
   const GALACTIC_GLYPHS = {
     A: { w: 70, s: [[[9, 75], [29, 15], [41, 15], [61, 75]], [[18, 53], [52, 53]]] },
     B: { w: 66, s: [[[14, 75], [14, 15], [36, 15], ['arc', 36, 30, 14, 15, 270, 450], [14, 45], [38, 45], ['arc', 38, 60, 15, 15, 270, 450], [14, 75]]] },
@@ -1510,9 +1600,9 @@
     '9': { w: 62, s: [[['arc', 30, 31, 18, 16, 0, 360]], [[48, 31], [48, 59], ['arc', 32, 59, 16, 16, 0, 90], [13, 75]]] },
   };
 
-  // Authentic 1975 Danne & Blackburn NASA Worm continuous rounded tubular glyphs (full A-Z)
-  const NASA_WORM_GLYPHS = {
-    A: { w: 68, s: [[[12, 75], [18, 35], ['arc', 34, 35, 16, 20, 180, 360], [50, 35], [56, 75]]] },
+  // Letters bent from one round tube (A-Z)
+  const TUBE_GLYPHS = {
+    A: { w: 68, s: [[[11.7, 75], ['arc', 34, 31, 16, 16, 188, 352], [56.3, 75]]] },
     B: { w: 64, s: [[[14, 75], [14, 16], [35, 16], ['arc', 35, 30, 14, 14, 270, 450], [14, 44], [37, 44], ['arc', 37, 59.5, 15, 15.5, 270, 450], [14, 75]]] },
     C: { w: 62, s: [[['arc', 32, 45, 20, 29, 325, 35]]] },
     D: { w: 66, s: [[[15, 75], [15, 16], [32, 16], ['arc', 32, 45.5, 20, 29.5, 270, 450], [15, 75]]] },
@@ -1525,7 +1615,7 @@
     K: { w: 62, s: [[[14, 16], [14, 75]], [[50, 16], [23, 45], [51, 75]]] },
     L: { w: 54, s: [[[14, 16], [14, 59], ['arc', 27, 59, 13, 16, 180, 90], [46, 75]]] },
     M: { w: 82, s: [[[12, 75], [12, 31], ['arc', 26.5, 31, 14.5, 16, 180, 360], [41, 31], [41, 72]], [[41, 31], ['arc', 55.5, 31, 14.5, 16, 180, 360], [70, 31], [70, 75]]] },
-    N: { w: 68, s: [[[14, 75], [14, 28], ['arc', 25, 28, 11, 13, 180, 335], [43, 62], ['arc', 54, 62, 11, 13, 155, 0], [65, 15]]] },
+    N: { w: 68, s: [[[14, 75], [14, 28], ['arc', 25, 28, 11, 13, 180, 349], ['arc', 54, 62, 11, 13, 169, 0], [65, 15]]] },
     O: { w: 66, s: [[['arc', 33, 45.5, 20, 29.5, 0, 360]]] },
     P: { w: 60, s: [[[15, 75], [15, 16], [33, 16], ['arc', 33, 31, 15, 15, 270, 450], [15, 46]]] },
     Q: { w: 68, s: [[['arc', 33, 45.5, 20, 29.5, 0, 360]], [[36, 56], ['arc', 48, 66, 8, 9, 270, 360], [56, 75]]] },
@@ -1533,10 +1623,10 @@
     S: { w: 60, s: [[[48, 16], [24, 16], ['arc', 24, 30, 12.5, 14, 270, 90], [36, 44], ['arc', 36, 59.5, 12.5, 15.5, 270, 450], [11, 75]]] },
     T: { w: 58, s: [[[8, 16], [50, 16]], [[29, 16], [29, 75]]] },
     U: { w: 64, s: [[[13, 16], [13, 57], ['arc', 32, 57, 19, 18, 180, 0], [51, 16]]] },
-    V: { w: 66, s: [[[12, 15], [22, 58], ['arc', 33, 58, 11, 17, 180, 0], [44, 58], [54, 15]]] },
-    W: { w: 88, s: [[[10, 15], [16, 58], ['arc', 27.5, 58, 11.5, 17, 180, 0], [39, 26], [50.5, 58], ['arc', 62, 58, 11.5, 17, 180, 0], [73.5, 58], [78, 15]]] },
+    V: { w: 66, s: [[[7.8, 15], ['arc', 33, 63, 12, 12, 165, 15], [58.2, 15]]] },
+    W: { w: 88, s: [[[8, 15], ['arc', 26, 64, 11, 11, 172, 8], [44, 15], ['arc', 62, 64, 11, 11, 172, 8], [80, 15]]] },
     X: { w: 64, s: [[[14, 16], [50, 75]], [[50, 16], [14, 75]]] },
-    Y: { w: 64, s: [[[12, 15], [18, 36], ['arc', 32, 36, 14, 14, 180, 0], [46, 36], [52, 15]], [[32, 50], [32, 75]]] },
+    Y: { w: 64, s: [[[11.5, 15], ['arc', 32, 36, 14, 14, 164, 16], [52.5, 15]], [[32, 50], [32, 75]]] },
     Z: { w: 60, s: [[[12, 16], [42, 16], ['arc', 42, 22, 6, 6, 270, 395], [13.1, 65.6], ['arc', 18, 69, 6, 6, 215, 90], [48, 75]]] },
   };
 
@@ -1570,10 +1660,10 @@
     [[16, 75], [44, 75]], // 7: B
     [[30, 18], [30, 42]], // 8: VT
     [[30, 48], [30, 72]], // 9: VB
-    [[17, 20], [27, 41]], // 10: DTL
-    [[43, 20], [33, 41]], // 11: DTR
-    [[27, 49], [17, 70]], // 12: DBL
-    [[33, 49], [43, 70]], // 13: DBR
+    [[19, 21], [27, 41]], // 10: DTL
+    [[41, 21], [33, 41]], // 11: DTR
+    [[27, 49], [19, 69]], // 12: DBL
+    [[33, 49], [41, 69]], // 13: DBR
   ];
   const LCD_MAP = {
     '0': [0,1,2,5,6,7,11,12], '1': [2,6], '2': [0,2,3,4,5,7], '3': [0,2,3,4,6,7], '4': [1,2,3,4,6],
@@ -1589,6 +1679,7 @@
     const G = getGlobal();
     const alts = (G.IRIS_GLYPH_ALTS && G.IRIS_GLYPH_ALTS[ch]) || null;
     if (ov && ov.variant && alts && alts[ov.variant]) return alts[ov.variant];
+    const form = st.forms && alts && alts[st.forms[ch]];
 
     if (st.sciFiMode === 'lcd-7seg') {
       const uCh = ch.toUpperCase();
@@ -1597,7 +1688,7 @@
       }
     }
     if (st.sciFiMode === 'galactic' && GALACTIC_GLYPHS[ch]) return GALACTIC_GLYPHS[ch];
-    if (st.sciFiMode === 'nasa-worm' && NASA_WORM_GLYPHS[ch]) return NASA_WORM_GLYPHS[ch];
+    if (st.sciFiMode === 'tube' && TUBE_GLYPHS[ch]) return TUBE_GLYPHS[ch];
 
     if ((st.scriptMode === 'casual' || st.scriptMode === 'formal') && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[ch]) {
       return G.IRIS_SCRIPT_GLYPHS[ch];
@@ -1606,6 +1697,9 @@
       return G.IRIS_BLACKLETTER_GLYPHS[ch];
     }
 
+    if (st.archetype === 'uncial' && G.IRIS_UNCIAL_GLYPHS && G.IRIS_UNCIAL_GLYPHS[ch]) return G.IRIS_UNCIAL_GLYPHS[ch];
+
+    if (form) return form;
     if (alts) {
       if (st.scriptMode === 'handwritten') {
         if (ch === 'a' && alts.cursive) return alts.cursive;
@@ -1614,8 +1708,9 @@
         if (ch === 'y' && alts.curved) return alts.curved;
         if (ch === 'f' && alts.italic) return alts.italic;
       }
-      if (st.italic && ch === 'a' && alts.cursive) return alts.cursive;
-      if (st.italic && ch === 'f' && alts.italic) return alts.italic;
+      const slopes = st.serif || st.archetype === 'serif' || st.archetype === 'humanist'; // these have true italics, plain sans letters only lean
+      if (st.italic && slopes && ch === 'a' && alts.cursive) return alts.cursive;
+      if (st.italic && slopes && ch === 'f' && alts.italic) return alts.italic;
       const mapKey = {
         a: st.aStyle, g: st.gStyle, M: st.mStyle, R: st.rStyle, G: st.gCapStyle,
         Q: st.qStyle, y: st.yStyle, I: st.iCapStyle, l: st.lStyle, i: st.monospace ? 'barred' : 'plain',
@@ -1624,7 +1719,7 @@
       if (mapKey && mapKey !== 'auto' && alts[mapKey]) return alts[mapKey];
       // Smart defaults by archetype when set to 'auto'
       if (!mapKey || mapKey === 'auto') {
-        const isRoman = st.serif || st.archetype === 'serif';
+        const isRoman = st.serif || (st.archetype === 'serif' || st.archetype === 'uncial');
         const isGrotesque = st.archetype === 'grotesque';
         const isHumanist = st.archetype === 'humanist';
         if (ch === 'a' && (isRoman || isGrotesque || isHumanist || st.monospace) && alts.double) return alts.double;
@@ -1632,6 +1727,7 @@
         if (ch === 'R' && isGrotesque && !st.serif && alts.curved) return alts.curved;
         if (ch === 'G' && isRoman && alts.roman) return alts.roman;
         if (ch === 'Q' && isRoman && alts.classic) return alts.classic;
+        if ((ch === 'S' || ch === 's') && st.serif && !st.stencil && alts.roman) return alts.roman;
         if (ch === 'I' && st.monospace && alts.barred) return alts.barred;
         if (ch === 'l' && st.monospace && alts.barred) return alts.barred;
         if (ch === 'G' && st.archetype === 'geometric' && alts.geometric) return alts.geometric;
@@ -1640,6 +1736,64 @@
       }
     }
     return baseGlyph;
+  }
+
+  // Pixel letters come from hand-set grids (data/glyphs-pixel.js), so every pixel sits where it should.
+  // Lighter weights draw a thinner line through the same pixels, heavier ones widen them.
+  const PIXEL = 60 / 7;
+  function pixelGlyph(ch, accent, undotted, small, st) {
+    const G = getGlobal();
+    const read = (src, k) => { const m = /^(\d?)(.*)$/.exec(src); return m[2].split('/').map((r, i) => [i + +(m[1] || 0) + k, r]); };
+    const src = (G.IRIS_PIXEL_GLYPHS || {})[undotted && ch === 'i' ? 'ı' : ch];
+    if (!src) return null;
+    let rows = read(src, 0);
+    if (undotted && ch === 'j') rows = rows.filter(([y]) => y > 1);
+    const cols = Math.max(...rows.map(([, r]) => r.length)), on = new Set(), key = (x, y) => x + ',' + y;
+    const put = (list, dx) => list.forEach(([y, r]) => [...r].forEach((c, x) => { if (c === '#') on.add(key(x + dx, y)); }));
+    put(rows, 0);
+    let side = 0;
+    const mark = accent && (G.IRIS_PIXEL_MARKS || {})[accent];
+    if (mark) {
+      const m = read(mark, 0), wide = Math.max(...m.map(([, r]) => r.length)), top = rows[0][0], low = rows[rows.length - 1][0];
+      if (accent === 'caron-side') { put(m, ch === 'L' ? 3 : cols + 1); if (ch !== 'L') side = 2; }
+      else if (accent === 'tonos-before') { put(m, -2); side = 2; }
+      else {
+        const below = ['cedilla', 'ogonek', 'comma-below'].includes(accent);
+        const at = below ? low + (accent === 'comma-below' ? 2 : 1) : top - m.length - (m[m.length - 1][1].includes('#') ? 1 : 0);
+        put(m.map(([y, r]) => [y + at, r]), accent === 'ogonek' ? cols - wide : Math.floor((cols - wide) / 2));
+      }
+    }
+    const size = small, px = PIXEL * size * st.widthScale;
+    const s = Math.max(0.26, (st.weight * (st.weightScale || 1)) / 8), thin = Math.min(1, s);
+    const sx = s > 1 ? 1 + Math.min(1.5, s - 1) * 0.36 : s;
+    const pitch = ((60 - PIXEL * thin) / 6) * size, cell = PIXEL * size, first = BASELINE - 60 * size + (cell * thin) / 2;
+    const tie = Math.min(thin, 1.12 - thin), rects = [];
+    const box = (x0, y0, x1, y1) => rects.push([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    const X = (x) => (x + 1 + (side && accent === 'tonos-before' ? 2 : 0)) * px, Y = (y) => first + y * pitch;
+    for (const k of on) {
+      const [x, y] = k.split(',').map(Number), has = (a, b) => on.has(key(x + a, y + b));
+      const hx = (px * sx) / 2, hy = (cell * thin) / 2;
+      box(X(x) - hx, Y(y) - hy, X(x + (has(1, 0) ? 1 : 0)) + hx, Y(y) + hy);
+      if (has(0, 1)) box(X(x) - hx, Y(y) - hy, X(x) + hx, Y(y + 1) + hy);
+      for (const d of [-1, 1]) {
+        if (thin > 0.99 || !has(d, 1) || has(d, 0) || has(0, 1)) continue; // pixels that only touch at a corner
+        const mx = (X(x) + X(x + d)) / 2, tx = (px * tie) / 2, ty = (cell * tie) / 2;
+        box(Math.min(X(x), mx) - tx, Y(y) - ty, Math.max(X(x), mx) + tx, Y(y) + ty);
+        box(mx - tx, Y(y) - ty, mx + tx, Y(y + 1) + ty);
+        box(Math.min(X(x + d), mx) - tx, Y(y + 1) - ty, Math.max(X(x + d), mx) + tx, Y(y + 1) + ty);
+      }
+    }
+    let polys = joinRects(rects), adv = (cols + 1 + side) * px + px * (sx > 1 ? sx - 1 : 0);
+    if (st.monospace) { const w = 60 * st.widthScale; polys = move(polys, (w - adv) / 2, 0); adv = w; }
+    const slant = (st.slant || 0) + (st.italic ? (st.italicAngle || 12) : 0);
+    if (slant) polys = xf(polys, (x, y) => [x + (BASELINE - y) * Math.tan(slant * RAD), y]);
+    return { polys, adv: Math.max(12, adv + (st.spacing || 0)), anchors: [], strokeCount: 1 };
+  }
+
+  // Pen width for a weight. Designs that are already heavy at Regular gain less on the way to Black.
+  function inkWeight(weight, st) {
+    const k = st.weightScale || 1;
+    return weight > 8 ? 8 * k + (weight - 8) * (k > 1.35 ? 1.82 / k : k) * st.boldGain : weight * k;
   }
 
   function diacriticStrokes(accent, cx, topY, botY) {
@@ -1667,7 +1821,7 @@
   }
 
   // Detect anatomical serif & terminal anchor sites for a glyph
-  function detectAnchors(strokes, ch, xTop, yTopCap, yBase, yDesc, isLower) {
+  function detectAnchors(strokes, ch, xTop, yTopCap, yBase, yDesc, isLower, kx = 1, ox = 0) {
     const anchors = [];
     let seq = 0;
     const add = (kind, label, x, y, extra) => {
@@ -1709,7 +1863,7 @@
       ];
 
       for (const e of ends) {
-        const [px, py] = e.p;
+        const [px, py] = e.p, gx = (px - ox) / kx; // gx: position in the drawing, whatever the width
         const [qx, qy] = e.q;
         const dx = qx - px, dy = qy - py;
         const len = Math.hypot(dx, dy) || 1;
@@ -1749,20 +1903,20 @@
               add('вгґ'.includes(ch) ? 'cap-left' : 'cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale: 0.8 * compactScale, guide, meets: meetsOther });
             } else if (isLower && !isDiagSerifChar) {
               add('head-left', 'Top head serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
-            } else if (ch && leftWallCaps.includes(ch) && px < 24) {
+            } else if (ch && leftWallCaps.includes(ch) && gx < 24) {
               add('cap-left', 'Top-left heel serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
             } else if (ch === 'M') {
-              add(px < 35 ? 'cap-left' : 'cap-right', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
+              add(gx < 35 ? 'cap-left' : 'cap-right', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
             } else if (ch === 'N') {
-              add(px < 35 && ch === 'N' ? 'cap-left' : 'cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
+              add(gx < 35 && ch === 'N' ? 'cap-left' : 'cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
             } else if (!meetsOther || ch === 'K' || ch === 'R' || ch === 'P' || ch === 'F' || ch === 'H') {
               add('cap-both', 'Top serif', px, py, { si, endIdx: e.idx, guideDir: -1, compactScale, guide, meets: meetsOther });
             }
           } else {
             // Baseline or Descender foot
-            if (isLower && ch && spurRightLower.includes(ch) && px > 28) {
+            if (isLower && ch && spurRightLower.includes(ch) && gx > 28) {
               add('spur-right', 'Right foot spur', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale, guide, meets: meetsOther });
-            } else if (ch && leftFootOnlyCaps.includes(ch) && (px < 24 || 'Ъъ'.includes(ch))) {
+            } else if (ch && leftFootOnlyCaps.includes(ch) && (gx < 24 || 'Ъъ'.includes(ch))) {
               add('foot-left', 'Bottom-left heel serif', px, py, { si, endIdx: e.idx, guideDir: 1, compactScale, guide, meets: meetsOther });
             } else if (isLower && ch && 'шщц'.includes(ch)) {
               // These stems stand on a bar
@@ -1794,19 +1948,19 @@
 
         // 3. Upper/lower arc beaks on C, G, S, s
         if (ch && arcBeakCaps.includes(ch) && !meetsOther) {
-          if (py < (yTopCap + yBase) * 0.56 && px > 28) {
+          if (py < (yTopCap + yBase) * 0.56 && gx > 28) {
             add('arc-beak', 'Upper arc beak', px, py, { si, endIdx: e.idx, sideX: 1, dirY: 1, dx: ux, dy: uy, compactScale: ch === 's' ? 0.7 : 1 });
             continue;
           }
-          if ((ch === 'S' || ch === 's') && py > (yTopCap + yBase) * 0.52 && px < 28) {
+          if ((ch === 'S' || ch === 's') && py > (yTopCap + yBase) * 0.52 && gx < 28) {
             add('arc-beak', 'Lower arc beak', px, py, { si, endIdx: e.idx, sideX: -1, dirY: -1, dx: ux, dy: uy, compactScale: ch === 's' ? 0.7 : 1 });
             continue;
           }
         }
 
         // 4. Curved ball / teardrop terminals (c, f, j, r, y, double-storey a, 2/3/5/6/9)
-        const isNumBall = (ch === '2' && py < 42) || ((ch === '3' || ch === '5') && px < 22 && py > 22) || (ch === '6' && py < 30 && px > 24) || (ch === '9' && py > 56 && px < 24);
-        if (!meetsOther && ((ch && ballChars.includes(ch) && !(ch === 'f' && Math.abs(dy) < 0.01) && !(ch === 'c' && py > (xTop + yBase) / 2)) || isNumBall || (ch === 'a' && py < xTop + 14 && px < 22))) {
+        const isNumBall = (ch === '2' && py < 42) || ((ch === '3' || ch === '5') && gx < 22 && py > 22) || (ch === '6' && py < 30 && gx > 24) || (ch === '9' && py > 56 && gx < 24);
+        if (!meetsOther && ((ch && ballChars.includes(ch) && !(ch === 'f' && Math.abs(dy) < 0.01) && !(ch === 'c' && py > (xTop + yBase) / 2)) || isNumBall || (ch === 'a' && py < xTop + 14 && gx < 22))) {
           add('ball', 'Ball terminal', px, py, { si, endIdx: e.idx, dx: ux, dy: uy });
         }
       }
@@ -1852,10 +2006,10 @@
 
   // How much of the extra weight of a bold pen these crowded shapes can take
   const DENSE = {
-    '@': 0.35, '%': 0.45, '&': 0.72, $: 0.66, '§': 0.55, '#': 0.6, a: 0.86, e: 0.88, s: 0.88, g: 0.86, B: 0.92, R: 0.94, 8: 0.86, 3: 0.9, 6: 0.9, 9: 0.9, 5: 0.94, S: 0.94,
+    '@': 0.35, '%': 0.3, '¼': 0.55, '½': 0.55, '¾': 0.5, 4: 0.9, A: 0.94, '&': 0.72, $: 0.66, '§': 0.55, '#': 0.6, a: 0.86, e: 0.88, s: 0.88, g: 0.86, B: 0.92, R: 0.94, 8: 0.86, 3: 0.9, 6: 0.9, 9: 0.9, 5: 0.94, S: 0.94,
     m: 0.86, w: 0.84, W: 0.86, M: 0.92, k: 0.94, x: 0.94, æ: 0.7, œ: 0.72, Æ: 0.8, Œ: 0.8, Ж: 0.76, ж: 0.68, Ш: 0.86, Щ: 0.86, ш: 0.78, щ: 0.78, Ю: 0.84, ю: 0.76, Ф: 0.84, ф: 0.72,
     Ы: 0.88, ы: 0.76, в: 0.84, э: 0.86, є: 0.86, з: 0.84, я: 0.86, Љ: 0.76, љ: 0.68, Њ: 0.78, њ: 0.7, м: 0.86, д: 0.86, Д: 0.92, Ξ: 0.9, ε: 0.86, ξ: 0.72, ζ: 0.86, ω: 0.76, ψ: 0.8, φ: 0.8, θ: 0.84, β: 0.86,
-    '€': 0.72, '£': 0.86, '¥': 0.72, '¢': 0.8, '₴': 0.72, '₽': 0.78, '₹': 0.72, '₺': 0.8, '«': 0.3, '»': 0.3, '{': 0.7, '}': 0.7, '[': 0.75, ']': 0.75, '^': 0.6, '‡': 0.8, '≈': 0.45, '~': 0.8, '≤': 0.8, '≥': 0.8, '≠': 0.8, '*': 0.66, '±': 0.8, ß: 0.86,
+    '€': 0.72, '£': 0.86, '¥': 0.72, '¢': 0.8, '₴': 0.72, '₽': 0.78, '₹': 0.72, '₺': 0.8, '«': 0.3, '»': 0.3, '{': 0.7, '}': 0.7, '[': 0.75, ']': 0.75, '^': 0.6, '‡': 0.8, '≈': 0.45, '~': 0.8, '≤': 0.8, '≥': 0.8, '≠': 0.45, '*': 0.35, ª: 0.45, º: 0.6, '№': 0.8, '±': 0.8, ß: 0.86,
   };
 
   function segDist(p, a, b) {
@@ -1916,16 +2070,23 @@
           const k = pen.touch(n);
           if (Math.abs(n[1]) > 0.2) edge.push([(a[0] + b[0]) / 2 + k[0], (a[1] + b[1]) / 2 + k[1]]);
         }
-        const tops = edge.filter((q) => Math.abs(q[1] - y) < 0.5);
+        const tops = edge.filter((q) => (q[1] - y) * dir > -0.5 && (q[1] - y) * dir < 3.5);
+        const past = tops.some((q) => (q[1] - y) * dir > 0.5); // the curve rises over the line: fill up to where it crosses
         if (edge.length < 5 || !tops.length) continue;
         for (const g of stems) {
           if ((dir < 0 ? Math.abs(g.lo - line) : Math.abs(g.hi - line)) > 2.4) continue;
           for (const side of [1, -1]) {
-            const x0 = g.x + side * g.h, top = tops.filter((q) => (q[0] - x0) * side > 0.3).sort((m, k) => (k[1] - m[1]) * dir)[0];
+            const x0 = g.x + side * g.h, top = tops.filter((q) => (q[0] - x0) * side > 0.3).sort((m, k) => (past ? (m[0] - k[0]) * side : (k[1] - m[1]) * dir))[0];
             if (!top || Math.abs(top[0] - g.x) > 44) continue;
             const near = edge.filter((q) => (q[0] - x0) * side > -3 && (top[0] - q[0]) * side >= 0 && Math.abs(q[1] - y) < 5).sort((m, k) => Math.abs(m[0] - x0) - Math.abs(k[0] - x0))[0];
             const deep = near ? (y - near[1]) * dir : 0;
             if (deep < 0.03 || deep > limit) continue;
+            if (past) {
+              // Straight from the corner of the stem onto the curve, which it touches without a kink
+              const slope = (q) => ((q[1] - y) * dir) / ((q[0] - x0) * side);
+              const on = edge.filter((q) => (q[0] - x0) * side > 1 && Math.abs(q[0] - x0) < 44 && Math.abs(q[1] - y) < 5).sort((m, k) => slope(k) - slope(m))[0];
+              if (on) { out.push(orient([[x0 - side * 0.5, y], [x0, y], on, [on[0], on[1] - dir * 0.8], [x0 - side * 0.5, y - dir * (deep + 0.8)]], true)); continue; }
+            }
             out.push(orient([[x0 - side * 0.5, y], [top[0], y], [top[0] + side * 1.6, y - dir * 0.35], [top[0], y - dir * 0.8], [x0 - side * 0.5, y - dir * (deep + 0.8)]], true));
           }
         }
@@ -1976,6 +2137,8 @@
   }
 
   // ---------- Master Glyph Renderer ----------
+  const BOLD_WIDER = 0.003, BOLD_LOOSER = 0.6; // how letters and the space beside them grow with each unit of weight
+
   function glyphPolys(gIn, style, chOpt) {
     const st = withDefaults(style);
     const G = getGlobal();
@@ -2015,15 +2178,29 @@
 
     // An accent above takes the place of the dot of i and j
     const undotted = Boolean(accentSpec && 'ij'.includes(baseCh) && !['ogonek', 'cedilla', 'comma-below'].includes(accentSpec[1])) || baseCh === 'ı';
+    if (st.sciFiMode === 'pixel-8bit') {
+      const px = pixelGlyph(baseCh, accentSpec && accentSpec[1], undotted, isSmallCap ? Math.min(0.95, Math.max(0.6, st.smallCapHeight || 0.7)) : 1, st);
+      if (px) return px;
+    }
     const isScript = Boolean((st.scriptMode === 'casual' || st.scriptMode === 'formal') && G.IRIS_SCRIPT_GLYPHS && G.IRIS_SCRIPT_GLYPHS[baseCh] === g);
     const isHandwritten = st.scriptMode === 'handwritten';
     const isBlackletter = st.archetype === 'blackletter';
+    const isLcd = st.sciFiMode === 'lcd-7seg';
+    const smallCap = Math.min(0.95, Math.max(0.6, st.smallCapHeight || 0.7));
     const isLower = !isSmallCap && baseCh.toLowerCase() === baseCh && baseCh.toUpperCase() !== baseCh;
 
     const roundMult = (!isScript && !isBlackletter && st.roundness && st.roundness !== 1 && 'OCGQocbdpqe0'.includes(baseCh)) ? st.roundness : 1;
     // Rounder or narrower bowls: the whole letter is scaled sideways, so bowls keep touching their stems
     const effGw = g.w;
-    const wide = st.widthScale * roundMult * (isSmallCap ? 0.8 : 1);
+    // Bold letters get wider too, so their counters stay open
+    const boldRoom = st.boldWidth;
+    const heavy = Math.max(0, inkWeight(st.weight, st) - 8);
+    const boldWide = isScript || st.monospace || isLcd ? 1 : 1 + Math.min(12, heavy) * (BOLD_WIDER * boldRoom + (baseCh === 'R' && st.serif && st.rStyle === 'curved' ? 0.014 : 0)); // a serifed R needs room between its feet
+    const fit = (!isScript && st.fit && st.fit[baseCh]) || [1, 0, 0];
+    const ownWidth = Math.min(2.5, Math.max(0.4, fit[0] || 1));
+    const [ownLeft, ownRight] = st.monospace ? [0, 0] : [fit[1] || 0, fit[2] || 0];
+    const narrowest = '%‰¼½¾*≠≈¤©®™'.includes(baseCh) && !isLcd ? 0.8 : 0; // these hold two or three signs side by side
+    const wide = Math.max(st.widthScale, narrowest) * roundMult * boldWide * ownWidth * (isSmallCap ? smallCap + 0.1 : 1);
     const ws = st.monospace ? wide * (58 / Math.max(42, effGw * roundMult)) : wide;
     const monoShiftX = st.monospace ? (60 * st.widthScale - effGw * ws) / 2 : 0;
 
@@ -2052,17 +2229,17 @@
           a1 = effAp === 'closed' ? 333 : 308;
         } else if (baseCh === 'e' && Math.abs(a0 - 356) < 8 && Math.abs(a1 - 42) < 8) {
           a1 = effAp === 'closed' ? 16 : 52;
-          if (effAp === 'closed') a1 += Math.max(0, st.weight * (st.weightScale || 1) - 8) * 2.4;
+          if (effAp === 'closed') a1 += Math.max(0, inkWeight(st.weight, st) - 8) * 2.4;
         } else if ((baseCh === 'S' || baseCh === 's') && Math.abs(a0 - 335) < 8) {
           a0 = effAp === 'closed' ? 354 : 320;
         } else if ((baseCh === 'S' || baseCh === 's') && Math.abs(a1 - 515) < 8) {
           a1 = effAp === 'closed' ? 534 : 500;
         }
       }
-      if ('ftrj'.includes(baseCh) && !isScript && !isBlackletter && rx >= 7) {
+      if ('ftrjJ'.includes(baseCh) && !isScript && !isBlackletter && rx >= 7 && (baseCh !== 'J' || st.serif)) {
         // Heavy hooks need a wider turn than the pen
-        const more = Math.max(0, st.weight * (st.weightScale || 1) - 9) * 0.4;
-        rx += more; cx += baseCh === 'j' ? -more : more;
+        const more = Math.max(0, inkWeight(st.weight, st) - 9) * (baseCh === 'J' ? 0.7 : 0.4);
+        rx += more; cx += 'jJ'.includes(baseCh) ? -more : more;
       }
       return ['arc', cx, cy, rx, ry, a0, a1];
     };
@@ -2075,49 +2252,94 @@
     // ----- pen -----
     const cVal = Math.min(0.84, Math.max(0, st.contrast || 0));
     const theta = (st.stressAngle || 0) * RAD;
-    const penFor = (weight) => {
-      let w = weight * (st.weightScale || 1) * (g.k || 1);
-      if (w > 8) {
+    const isCapital = !isSmallCap && baseCh.toLowerCase() !== baseCh;
+    const own = (g.k || 1) * (isCapital ? st.capWeight || 1 : 1);
+    const penFor = (weight, round = 1) => {
+      let w = inkWeight(weight, st) * own;
+      const from = isScript || isBlackletter ? Math.max(8, inkWeight(8, st)) : 8; // the design's own Regular is never held back
+      if (w > from) {
         // Bold strokes grow less in narrow letters and in letters with many strokes, so the counters stay open
-        const room = Math.max(0.25, Math.min(1, (20 * ws - 8) / 12));
-        w = 8 + (w - 8) * room * (isScript ? 0.45 : isBlackletter ? 0.4 : DENSE[baseCh] || 1);
+        const room = Math.max(0.25, Math.min(1, (20 * (ws / ownWidth) - 8) / 12));
+        w = from + (w - from) * room * (isScript ? 0.45 : isBlackletter ? 0.4 : (DENSE[baseCh] || 1) * (st.serif && 'sS'.includes(baseCh) ? 0.82 : 1));
       }
       w = Math.max(1.2, w);
-      const soft = (x) => (x > 9 ? 9 + (x - 9) * 0.3 : x); // bars get heavier more slowly than stems
-      const thin = Math.max(Math.min(1.2, w), w * (1 - cVal));
+      const soft = (x) => (x > 9 ? 9 + (x - 9) * (cVal < 0.3 && !st.reverseContrast ? 0.52 : 0.3) : x); // bars get heavier more slowly than stems
+      // In bold weights of high-contrast designs the thin strokes hardly grow
+      const plain = Math.min(w, inkWeight(8, st) * own), keep = 1 - 0.8 * Math.min(1, Math.max(0, (cVal - 0.3) / 0.25));
+      const thin = Math.max(Math.min(1.2, w), (plain + (w - plain) * keep) * (1 - cVal));
       const nib = st.reverseContrast
         ? makePen(Math.min(thin, soft(w) * 0.9), soft(w), theta)
-        : makePen(w, Math.min(w, soft(thin)), theta);
+        : makePen(w * round, Math.min(w, soft(thin)), theta);
       return { w, nib, stem: 2 * nib.half([1, 0]), bar: 2 * nib.half([0, 1]) };
     };
     const { w: wBase, nib: pen, stem: stemW, bar: horizW } = penFor(st.weight);
-    const isLcdChar = st.sciFiMode === 'lcd-7seg' && LCD_MAP[baseCh.toUpperCase()];
+    const roundPen = st.roundWeight && st.roundWeight !== 1 && !isScript && !isBlackletter ? penFor(st.weight, st.roundWeight).nib : pen;
+    const isLcdChar = isLcd && LCD_MAP[baseCh.toUpperCase()];
 
     // ----- vertical proportions -----
     // Lines move in as the pen gets heavier, so every weight has the same height, x-height and baseline.
     const inset = isScript || isLcdChar ? 0 : (horizW - penFor(8).bar) / 2;
-    const xScale = isScript ? 1.0 : (st.xHeightScale || 1.0);
+    const xScale = isScript ? Math.max(0.6, Math.min(1.1, st.xHeightScale || 1.0)) : (st.xHeightScale || 1.0);
     const ascScale = st.ascenderScale || 1.0;
     const descScale = st.descenderScale || 1.0;
     const yBase = BASELINE - inset;
-    const xTop = (isSmallCap ? 33 : Math.max(25, Math.min(52, BASELINE - 33 * xScale))) + inset;
+    const xTop = (isSmallCap ? BASELINE - 60 * smallCap : Math.max(25, Math.min(52, BASELINE - 33 * xScale))) + inset;
     const ascTop = Math.max(3, BASELINE - 60 * ascScale) + inset;
     const yTopCap = isSmallCap ? xTop : (isLower ? ascTop : 15 + inset);
     const yDesc = BASELINE + 20 * descScale - inset;
+    // Old-style figures: 0, 1 and 2 are as tall as x, 3, 4, 5, 7 and 9 hang below the line
+    const oldFig = st.figures === 'oldstyle' && !isScript && !isLcdChar && !st.allCaps && !st.smallCaps && baseCh.length === 1 ? ('012'.includes(baseCh) ? 1 : '34579'.includes(baseCh) ? 2 : 0) : 0;
+    const figTop = Math.max(25, Math.min(52, BASELINE - 33 * xScale)) + inset;
+    const figBase = oldFig === 2 ? figTop - inset + 58 - inset : yBase;
+    const zone = isLower ? (yBase - xTop) / 33 : (yBase - yTopCap) / 60;
     const mapY = (y) => {
-      if (isScript || isLcdChar) return y > 75 ? 75 + (y - 75) * descScale : y;
-      if (y > 75) return yBase + ((y - 75) * (yDesc - yBase)) / 20;
-      if (!isLower) return y <= 15 ? yTopCap - (15 - y) : yBase - ((75 - y) * (yBase - yTopCap)) / 60;
+      if (oldFig) return figTop + ((y - 15) * (figBase - figTop)) / 60;
+      if ((isScript || isLcdChar) && y > 75) return 75 + (y - 75) * descScale;
+      if (isScript && isLower && xScale !== 1) { const top = 75 - 33 * xScale; return y >= 42 ? 75 - (75 - y) * xScale : 10 + ((y - 10) * (top - 10)) / 32; }
+      if (isScript || isLcdChar) return y;
+      // The zone between the lines runs on a little past them, so a curve that rises over a line stays smooth
+      if (y >= 78) return yBase + 3 * zone + ((y - 78) * (yDesc - yBase - 3 * zone)) / 17;
+      if (!isLower) return y <= 15 ? yTopCap - (15 - y) * zone : yBase - (75 - y) * zone;
       if (y <= 15) return ascTop - (15 - y);
-      if (y <= 42) return ascTop + ((y - 15) * (xTop - ascTop)) / 27;
-      return xTop + ((y - 42) * (yBase - xTop)) / 33;
+      if (y < 39) return ascTop + ((y - 15) * (xTop - 3 * zone - ascTop)) / 24;
+      return yBase - (75 - y) * zone;
+    };
+    // Curves rise a little past the flat letters, or they would look smaller
+    const over = isScript || isBlackletter || isLcdChar || effChamfer > 0.5 || st.sciFiMode === 'pixel-8bit' ? 0 : Math.max(0, st.overshoot === undefined ? 1 : st.overshoot);
+    const lift = (it) => {
+      if (!over || !Array.isArray(it) || it[0] !== 'arc' || it[4] <= 5) return it;
+      const [, cx, cy, rx, ry, a0, a1] = it, lo = Math.min(a0, a1) + 15, hi = Math.max(a0, a1) - 15;
+      const passes = (a) => [-360, 0, 360].some((k) => a + k > lo && a + k < hi);
+      let top = cy - ry, bot = cy + ry;
+      if (passes(270) && Math.abs(top - 15) < 0.6) top -= isLower ? over : over / zone;
+      else if (passes(270) && isLower && Math.abs(top - 42) < 0.6) top -= over / zone;
+      if (passes(90) && Math.abs(bot - 75) < 0.6) bot += over / zone;
+      return ['arc', cx, (top + bot) / 2, rx, (bot - top) / 2, a0, a1];
     };
     const outTop = yTopCap - horizW / 2, outBase = yBase + horizW / 2;
 
     // The stroke of 1 with its flag, on its own and in fractions
     const isFlag1 = (q) => '1¹¼½'.includes(baseCh) && q.length === 3 && Math.abs(q[1][0] - q[2][0]) < 1 && q[0][0] < q[1][0] - 2;
 
+    const effCapShape = isHandwritten ? 'round' : st.cap;
     // Expand skeleton strokes. Dots and commas are drawn as shapes, so the pen never distorts them.
+    // The legs of a heavy A stand apart at the top, and the stem and corner of a heavy 4 move apart
+    const openTriangle = (pts) => {
+      const flat = (p, q) => Math.abs(p[1] - q[1]) < 0.5;
+      const thick = (p, q) => wBase * Math.hypot(q[0] - p[0], q[1] - p[1]) / Math.max(1, Math.abs(q[1] - p[1])); // measured along the bar
+      if (baseCh !== '4' && pts.length === 3) {
+        const [l, t, r] = pts, bar = g.s[1] && !Array.isArray(g.s[1][0][0]) ? mapY(g.s[1][0][1]) + (st.crossbarShift || 0) - horizW / 2 : 0;
+        if (!bar || !flat(l, r)) return;
+        const f = (bar - t[1]) / (l[1] - t[1]), s = thick(l, t), gap = (r[0] - l[0]) * f - s;
+        const d = Math.min(s * 0.48, (Math.max(2.4, s * 0.32) - gap) / (2 * (1 - f)));
+        if (d > 0) pts.splice(1, 1, [t[0] - d, t[1]], [t[0] + d, t[1]]);
+      } else if (baseCh === '4' && pts.length === 5 && flat(pts[3], pts[4])) {
+        const f = (pts[3][1] - horizW / 2 - pts[2][1]) / (pts[3][1] - pts[2][1]), s = thick(pts[2], pts[3]);
+        const gap = pts[0][0] - stemW / 2 - (pts[2][0] + (pts[3][0] - pts[2][0]) * f) - s / 2;
+        const d = Math.min(stemW * 0.35, (Math.max(2.4, stemW * 0.36) - gap) / (1 + f));
+        if (d > 0) { pts[0][0] += d; pts[1][0] += d; pts[4][0] += d; pts[3][0] -= d; }
+      }
+    };
     const strokes = [];
     const dots = [];
     g.s.forEach((rawS, si) => {
@@ -2132,7 +2354,7 @@
         const cx = only[1] * ws + monoShiftX;
         if (undotted) return;
         if ('ijĳ'.includes(baseCh) && only[2] < 32) {
-          const low = xTop - horizW / 2 - Math.max(5.6, wBase * 0.3) - (isBlackletter ? wBase * 0.35 : 0); // lowest edge of the dot
+          const low = xTop - horizW / 2 - Math.max(7.6, wBase * 0.36) - (isBlackletter ? wBase * 0.35 : 0); // lowest edge of the dot
           const r = Math.max(2.2, wBase * 0.53), room = Math.max(2.2, (low - Math.max(2, ascTop - horizW / 2 - 4)) / 2);
           const ry = Math.min(r, room), rx = st.tittleStyle === 'square' ? r : Math.min(r, Math.max(ry, r * 0.8));
           dots.push({ cx, cy: isScript ? only[2] : low - Math.min(rx, ry), r: st.tittleStyle === 'square' ? r : Math.min(rx, ry), ry: st.tittleStyle === 'square' ? ry : 0 });
@@ -2144,11 +2366,11 @@
         }
         return;
       }
-      const items = rawS.map(tweakArcItem);
+      const items = rawS.map(tweakArcItem).map(lift);
       const place = (e) => e.pts.map(([x, y]) => [x * ws + monoShiftX, mapY(y)]);
       if (st.stencil && items.length === 1 && Array.isArray(items[0]) && items[0][0] === 'arc' && Math.abs(items[0][6] - items[0][5]) >= 355) {
         const [, cx, cy, rx, ry] = items[0];
-        for (const a of [102, -78]) strokes.push({ pts: place(expand([['arc', cx, cy, rx, ry, a, a + 156]], effChamfer)), closed: false, si });
+        for (const a of [102, -78]) strokes.push({ pts: place(expand([['arc', cx, cy, rx, ry, a, a + 156]], effChamfer)), closed: false, si, pen: roundPen });
         return;
       }
       const e = expand(items, effChamfer);
@@ -2167,11 +2389,25 @@
         const more = Math.max(0, wBase - 8) * ('14đðħĦ£₽ђћ¼½¾¹'.includes(baseCh) ? 0.42 : 0.3);
         pts[0][0] -= more; pts[1][0] += more;
       }
+      // A bold narrow f or t keeps a bar on both sides of its stem
+      if (e.pts.length === 2 && 'ft'.includes(baseCh) && !isScript && !isBlackletter && Math.abs(e.pts[0][1] - e.pts[1][1]) < 1) {
+        const stemX = (baseCh === 'f' ? 21 : g.w < 38 ? 18 : 20) * ws + monoShiftX, reach = stemW * 0.75;
+        pts[0][0] = Math.min(pts[0][0], stemX - reach); pts[1][0] = Math.max(pts[1][0], stemX + reach);
+      }
+      // The free ends of Z, 2 and 7 keep up with their corners, which grow with the pen
+      if ('Zz27'.includes(baseCh) && !e.closed && !isScript && !isBlackletter && effCapShape !== 'round' && e.pts.length > 2) {
+        const more = Math.max(0, wBase - 8 * Math.min(1, ws)) * 0.35;
+        if (baseCh !== '2') pts[0][0] -= more;
+        if (baseCh !== '7') pts[pts.length - 1][0] += more;
+      }
       // ... and so does the bar of 4 past its stem, and the foot of t past its bend
-      if ('4¼¾'.includes(baseCh) && e.pts.length === 4 && !e.closed) pts[3][0] += Math.max(0, wBase - 8) * (baseCh === '4' ? 0.42 : 0.6);
+      if ('4¼¾'.includes(baseCh) && e.pts.length === 5 && !e.closed) pts[4][0] = Math.max(pts[4][0] + Math.max(0, wBase - 8) * 0.5, pts[0][0] + stemW / 2 + Math.max(2.4, wBase * 0.2));
+      // The counters of A and 4 are triangles, and close first in heavy weights: open them before that
+      if ('AΆ4'.includes(baseCh) && !isScript && !isBlackletter && !isHandwritten && !st.serif && !e.closed) openTriangle(pts);
       if (baseCh === 't' && e.pts.length > 4 && !isScript && !isBlackletter) pts[pts.length - 1][0] += Math.max(0, wBase - 9) * 0.5;
       if (isFlag1(pts) && !isBlackletter) pts[0][0] -= Math.max(0, wBase - 9) * (baseCh === '1' ? 0.55 : 0.9);
-      strokes.push({ pts, closed: e.closed, si });
+      const curvy = items.some((it) => Array.isArray(it) && ((it[0] === 'arc' && it[3] >= 10 && it[4] >= 8) || it[0] === 'cub'));
+      strokes.push({ pts, closed: e.closed, si, pen: curvy && !(isLower && g.s.length > 1 && 'abdghmnpqruµþμηŋŉђћħ'.includes(baseCh)) ? roundPen : pen });
     });
 
     // The stroke of ! and ? keeps clear of its dot
@@ -2214,12 +2450,12 @@
 
     // ----- line thickness -----
     // Roman letters built from diagonals: strokes drawn downwards are thick, strokes drawn upwards are thin
-    const ductus = !isLcdChar && cVal >= 0.22 && !st.reverseContrast && !isScript && !isHandwritten && !isBlackletter && 'AMNVWXYKvwxykИЙиУЖжкΛΔλνχ'.includes(baseCh) && baseCh;
+    const ductus = !isLcdChar && cVal >= 0.22 && !st.reverseContrast && !isScript && !isHandwritten && !isBlackletter && ('AMNVWXYKvwxykИЙиУЖжкΛΔλνχ'.includes(baseCh) || (st.serif && 'UZz7'.includes(baseCh))) && baseCh;
     const thinW = Math.max(Math.min(1.5, wBase), wBase * (1 - cVal * 0.80));
     const half = ductus
       ? (n, d) => {
         if (Math.abs(d[1]) < 0.2) return horizW / 2;
-        const thick = Math.abs(d[0]) < 0.06 ? d[1] > 0 : d[0] * d[1] > 0;
+        const thick = 'Zz7'.includes(baseCh) || (Math.abs(d[0]) < 0.06 ? d[1] > 0 : d[0] * d[1] > 0);
         const w = thick ? wBase : thinW, flatness = Math.max(0, Math.min(1, (0.72 - Math.abs(d[1])) / 0.52)); // tails turn level gradually
         return (w + (horizW - w) * flatness) / 2;
       }
@@ -2228,10 +2464,10 @@
     // ----- serif & terminal sites -----
     // Punctuation, symbols and small figures never take serifs
     const takesSerifs = /[\p{L}\p{N}]/u.test(baseCh || 'A') && !(g.k < 0.7);
-    const rawAnchors = (isScript || isHandwritten || !takesSerifs || isLcdChar) ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, yBase, yDesc, isLower);
+    const rawAnchors = (isScript || isHandwritten || !takesSerifs || isLcdChar) ? [] : detectAnchors(strokes, baseCh, xTop, yTopCap, yBase, yDesc, isLower, ws, monoShiftX);
     const flared = !st.serif && !st.stencil && st.stemFlare > 0.05;
     for (const a of rawAnchors) {
-      a.defaultOn = a.kind === 'ball' ? Boolean(st.terminalBalls && st.terminalBalls !== 'none') : Boolean(st.serif && !st.stencil);
+      a.defaultOn = a.kind === 'ball' ? Boolean(st.terminalBalls && st.terminalBalls !== 'none') : Boolean(st.serif);
       a.ovVal = ov && ov.serifs && typeof ov.serifs[a.id] === 'boolean' ? ov.serifs[a.id] : undefined;
       a.active = a.ovVal !== undefined ? a.ovVal : a.defaultOn;
       if (a.guideDir && a.label !== 'Throat serif') a.y = (a.guide === undefined ? a.y : a.guide) + (a.guideDir * horizW) / 2;
@@ -2250,7 +2486,7 @@
       const p = s.pts[a.endIdx], q = s.pts[last ? m - 2 : 1];
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
       const fwd = last ? [-d[0], -d[1]] : d;
-      a.halfW = half([-fwd[1], fwd[0]], fwd);
+      a.halfW = (ductus ? half : (s.pen || pen).half)([-fwd[1], fwd[0]], fwd);
       if (a.guideDir && (a.endIdx === 0 || a.endIdx === m - 1)) {
         a.slope = d[0] / d[1];
         a.x = p[0] + (a.y - p[1]) * a.slope;
@@ -2306,8 +2542,19 @@
     const effCap = (isScript || isHandwritten) ? 'round' : st.stencil ? 'butt' : st.cap;
     const effJoin = (isScript || isHandwritten) ? 'round' : st.join;
     const bandLines = isLower ? [[ascTop, -1], [xTop, -1], [yBase, 1], [yDesc, 1]] : [[yTopCap, -1], [yBase, 1]];
+    // Pointed letters end in a sharp corner a little past the line
+    const pointed = st.apex === 'pointed' && !st.serif && !ductus && effCap === 'butt' && 'AMNVWvw'.includes(baseCh);
+    if (pointed) for (const s of strokes) {
+      const was = s.pts.map((q) => q.slice());
+      for (let k = 1; k < was.length - 1; k++) {
+        const [a, v, b] = [was[k - 1], was[k], was[k + 1]], la = Math.hypot(a[0] - v[0], a[1] - v[1]), lb = Math.hypot(b[0] - v[0], b[1] - v[1]);
+        const cosA = ((a[0] - v[0]) * (b[0] - v[0]) + (a[1] - v[1]) * (b[1] - v[1])) / (la * lb), tip = wBase / 2 / Math.sqrt(Math.max(0.01, (1 - cosA) / 2));
+        const dir = Math.sign((a[1] + b[1]) / 2 - v[1]);
+        if (Math.abs(v[1] - (dir > 0 ? (isLower ? xTop : yTopCap) : yBase)) < 1) s.pts[k][1] += dir * Math.min(Math.abs((a[1] + b[1]) / 2 - v[1]) * 0.35, Math.max(0, tip - horizW / 2 - 2.6));
+      }
+    }
     const guide = (v) => {
-      if (isScript || isBlackletter) return null;
+      if (isScript || isBlackletter || pointed) return null;
       const g0 = bandLines.find(([y]) => Math.abs(v[1] - y) < 0.6);
       if (g0) return { y: g0[0] + (g0[1] * horizW) / 2, dir: -g0[1] };
       // Other corners may not reach past the top or the baseline
@@ -2336,9 +2583,25 @@
       // The flag of 1 is cut upright, so its lower corner never grazes the stem
       if (!last && isFlag1(s.pts) && effCap !== 'round') return { p, u: [0, 1] };
       if (site) return { p, u: [-d[1], d[0]] };
+      // The head of t slopes in text faces
+      if (baseCh === 't' && !last && m > 3 && effCap === 'butt' && (st.serif || st.terminals === 'upright')) return { p: [p[0] + stemW / 2, p[1] - horizW / 2 + (st.serif ? 2 : 0)], u: [1, -0.7] };
       if ('/\\⁄'.includes(baseCh) && effCap !== 'round') return { p, u: [1, 0] }; // slashes stand level at both ends
       const tee = isScript ? null : findTee(strokes, s, last, p, d);
       if (tee) return tee;
+      if (!isScript && !isBlackletter && effCap === 'butt' && m > 6 && len < 5 && /[a-zA-Z0-9]/.test(baseCh) && !'Qg'.includes(baseCh)) {
+        // Ends of open curves, as in C, S, a and 3
+        const hook = 'fjrty'.includes(baseCh);
+        if (st.terminals === 'level' && !hook && Math.abs(d[1]) > 0.5) {
+          // In e the room under the bar is small, so a heavy tail is cut less slanted
+          const most = 'eеєə'.includes(baseCh) ? 4.4 / Math.max(2, wBase / 2) : 9, k = Math.max(-most, Math.min(most, -d[0] / d[1]));
+          return { p, u: [-d[1] + d[0] * k, d[0] + d[1] * k] };
+        }
+        if ((st.terminals === 'upright' || (hook && st.terminals === 'level')) && Math.abs(d[0]) > 0.5) {
+          // Upright, but never so slanted across a heavy stroke that its corner reaches the next curve
+          const most = 3.5 / Math.max(2, wBase / 2), k = Math.max(-most, Math.min(most, d[1] / d[0]));
+          return { p, u: [-d[1] + d[0] * k, d[0] + d[1] * k] };
+        }
+      }
       if (!ductus && !isScript && effCap !== 'round') {
         // An end that runs on along the side of a bowl is cut where the pen touches that side
         const along = strokes.some((o) => o !== s && o.pts.length > 4 && o.pts.some((b, i) => {
@@ -2346,7 +2609,11 @@
           const c = o.pts[(i + 1) % o.pts.length], l = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
           return segDist(p, b, c) < 0.8 && Math.abs((c[0] - b[0]) * d[1] - (c[1] - b[1]) * d[0]) / l < 0.12;
         }));
-        if (along) return { p, u: pen.touch([-d[1], d[0]]) };
+        if (along) {
+          // ... unless a slanted nib touches it so far along that the cut would open a slit
+          const u = pen.touch([-d[1], d[0]]), slant = Math.abs(d[0] * u[1] - d[1] * u[0]) / (Math.hypot(u[0], u[1]) || 1);
+          return { p, u: '3Зз³¾ЭэЄє'.includes(baseCh) && slant < 0.85 ? [-d[1], d[0]] : u };
+        }
       }
       if (effCap === 'round') return { round: true };
       if (isBlackletter) {
@@ -2376,14 +2643,18 @@
       : Math.min(1.12, Math.max(0.58, 0.24 + 0.76 * st.widthScale))) * (isSmallCap ? 0.72 : 1);
 
     if (isLcdChar) {
-      const lcdHalf = Math.max(1.8, Math.min(3.4, wBase * 0.34));
+      const lcdHalf = Math.max(1.2, Math.min(4.4, wBase * 0.32));
       for (const s of strokes) {
-        if (s.pts.length >= 2) polys.push(lcdSegmentPoly(s.pts[0], s.pts[s.pts.length - 1], lcdHalf));
+        if (s.pts.length >= 2) polys.push(lcdSegmentPoly(s.pts[0], s.pts[s.pts.length - 1], Math.abs(s.pts[0][0] - s.pts[s.pts.length - 1][0]) > 5 && Math.abs(s.pts[0][1] - s.pts[s.pts.length - 1][1]) > 5 ? lcdHalf * 0.75 : lcdHalf));
       }
     } else {
       for (const s of strokes) {
         const ends = s.closed || s.pts.length < 2 ? null : [endOf(s, false), endOf(s, true)];
-        polys.push(...penStroke(s.pts, s.closed, { half, pen: ductus ? null : pen, cap: effCap, join: effJoin, ends, guide, miter: baseCh === '5' ? 1.5 : 0 }));
+        // Roman C, c, e and t run out in a finer line
+        const fine = st.serif && cVal >= 0.3 && !st.reverseContrast && !s.closed && s.pts.length > 8 && 'CcetJjЄє'.includes(baseCh) && effCap !== 'round';
+        const last = s.pts[s.pts.length - 1], tapersAtStart = fine && last[1] < s.pts[0][1];
+        const taper = fine ? (t) => { const k = Math.max(0, 1 - (tapersAtStart ? t : 1 - t) / 0.3); return 1 - 0.55 * cVal * k; } : null;
+        polys.push(...penStroke(s.pts, s.closed, { half: ductus ? half : (s.pen || pen).half, pen: ductus || fine ? null : s.pen || pen, touch: fine && !ductus ? (s.pen || pen).touch : null, taper, cap: effCap, join: effJoin, ends, guide, miter: baseCh === '5' ? 1.5 : pointed ? 9 : 0 }));
       }
     }
 
@@ -2432,7 +2703,7 @@
       }
     }
 
-    // Star Wars / Galactic horizontal terminal ligature spurs (spurBar > 0 or sciFiMode === 'galactic'):
+    // Galactic horizontal terminal ligature spurs (spurBar > 0 or sciFiMode === 'galactic'):
     // Extend ONLY genuine horizontal arms/caps flush along cap/baseline (never slap boxes onto diagonal feet or vertical backs!)
     const effSpur = Math.max(st.spurBar || 0, st.sciFiMode === 'galactic' ? 7.5 : 0);
     if (effSpur > 0.2 && !isScript && !isHandwritten) {
@@ -2451,7 +2722,7 @@
       if (baseCh === 'E' || baseCh === 'L' || baseCh === 'Z' || baseCh === '2') addBar(gwScaled * 0.58, botOuter - barH, gwScaled - 3 * ws + wing, botOuter);
     }
 
-    // Vertical wedge / perspective taper (Star Wars crawl perspective, Superhero top-flare, 70s Groovy bell-bottom!)
+    // Vertical wedge / perspective taper (opening crawl, top flare)
     if (st.taper && Math.abs(st.taper) > 0.01) {
       const gCenter = st.monospace ? 30 * st.widthScale : (effGw * ws) / 2;
       for (let pi = 0; pi < polys.length; pi++) {
@@ -2467,8 +2738,9 @@
       }
     }
 
-    // Apply generative glyph effects: 8-bit Pixel, Boolean Hollow Outline (Star Wars Hollow!), Medial Inline (Tron/Jurassic!), Horizon Speed-Cut (Blade Runner!)
-    let finalGlyphPolys = polys;
+    // Apply generative glyph effects: pixels, outline, inline, horizon cut
+    const plain = !isLcd && st.sciFiMode !== 'pixel-8bit' && !st.pixelMode;
+    let finalGlyphPolys = plain ? evenSteps(polys, Math.min(1.5, 0.3 + wBase * 0.12)) : polys;
     if (st.sciFiMode === 'pixel-8bit' || st.pixelMode) {
       finalGlyphPolys = pixelizePolys(finalGlyphPolys, (stemW / Math.max(1, Math.round(stemW / 4.2))) * 0.999, outBase);
     } else if (st.glyphEffect === 'outline') {
@@ -2476,8 +2748,9 @@
     } else if (st.glyphEffect === 'inline') {
       finalGlyphPolys = unionEffectPolys(finalGlyphPolys, 'inline', Math.max(2.1, wBase * 0.26));
     } else if (st.glyphEffect === 'horizon-cut') {
-      const cutMid = isLower ? (xTop + yBase) * 0.5 : 42;
-      finalGlyphPolys = sliceHorizonCut(finalGlyphPolys, [[cutMid - 2.6, cutMid + 1.4], [cutMid + 4.2, cutMid + 6.0]]);
+      const cutMid = isLower ? xTop + (yBase - xTop) * 0.2 : 30; // clear of the middle bars of A, B, E and H
+      const bar = yTopCap + horizW / 2, first = Math.abs(cutMid - 2.6 - bar) < 2 ? bar - 0.3 : cutMid - 2.6; // never leaves a jog under a top bar
+      finalGlyphPolys = sliceHorizonCut(finalGlyphPolys, [[first, cutMid + 1.4], [cutMid + 4.2, cutMid + 6.0]]);
       finalGlyphPolys = dropThin(finalGlyphPolys, 1.4); // no hairlines where a cut grazes a bar
     }
 
@@ -2501,24 +2774,24 @@
     const rightOver = maxPolyX > effGw * ws - 2.5 ? (maxPolyX - (effGw * ws - 2.5)) : 0;
 
     // Advance width & italic / slant transform
-    const extra = isScript || st.monospace ? 0 : Math.max(0, wBase - 8);
-    let out = move(finalGlyphPolys, extra / 2 + leftPad, bounceY);
+    const extra = isScript || st.monospace ? 0 : Math.max(0, wBase - 8) * BOLD_LOOSER * boldRoom;
+    let out = move(finalGlyphPolys, extra / 2 + leftPad + ownLeft, bounceY);
     const totalSlant = (st.slant || 0) + (st.italic ? (st.italicAngle || 12) : 0);
     if (totalSlant) {
       const tanS = Math.tan(totalSlant * RAD);
       out = xf(out, (x, y) => [x + (BASELINE - y) * tanS, y]);
       for (const ua of uiAnchors) {
-        ua.x = ua.x + extra / 2 + leftPad + (BASELINE - ua.y) * tanS;
+        ua.x = ua.x + extra / 2 + leftPad + ownLeft + (BASELINE - ua.y) * tanS;
       }
-    } else if (extra || leftPad) {
-      for (const ua of uiAnchors) ua.x += extra / 2 + leftPad;
+    } else if (extra || leftPad || ownLeft) {
+      for (const ua of uiAnchors) ua.x += extra / 2 + leftPad + ownLeft;
     }
 
-    // On Star Wars galactic spurs, keep tight tracking so neighbor spurs bridge cleanly!
+    // Letters with galactic spurs stay close, so neighbouring spurs meet
     const spurKern = effSpur > 2 ? -Math.min(1.6, effSpur * 0.16) : 0;
     const adv = st.monospace
       ? 60 * st.widthScale + st.spacing
-      : effGw * ws + extra + leftPad + rightOver + sideMark + spurKern + (isScript ? st.spacing * 0.35 : st.spacing);
+      : effGw * ws + extra + ownLeft + ownRight + leftPad + rightOver + sideMark + spurKern + (isScript ? st.spacing * 0.35 : st.spacing);
 
     return { polys: out, adv: Math.max(12, adv), anchors: uiAnchors, strokeCount: g.s.length };
   }
