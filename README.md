@@ -11,10 +11,10 @@ restyles **all** of them at once and exports the result.
 - Type: **serifs** (size/thickness), contrast, slant, width, letter spacing, kerning
 - **Badge** (icons only): circle / rounded square / square, any color
 - **Flat shadow** (icons only): single offset or long sweep, color, angle, length, opacity
-- Presets, state remembered in localStorage
+- 62 typeface presets, [measured letter by letter against open fonts](docs/PRESETS.md), and icon presets. State is remembered in localStorage
 
 ## What is included
-- 4,664 icons that answer to 5,623 names. Every Font Awesome Free name works, brands included.
+- 4,674 icons that answer to 5,626 names. Every Font Awesome Free name works, brands included.
 - Latin with accents, Greek and Cyrillic letters, figures, punctuation, currency signs and symbols.
 
 ## What you can export
@@ -60,9 +60,9 @@ Both checks run on every pull request.
 
 ## Licences
 Iris's code and own drawings are MIT. The icon set also includes artwork from Font Awesome Free (CC BY 4.0),
-Lucide (ISC) and Simple Icons (CC0). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the full notices,
+Lucide (ISC), Phosphor and Tabler (MIT), Material Design Icons (Apache 2.0) and Simple Icons (CC0). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the full notices,
 and every export carries the credits it needs.
 
 Typefaces you export are yours to license. The default choice is the SIL Open Font License, and its text goes in the zip.
 
-Brand logos are trademarks of their owners. Untick **Include brand logos** to leave them out of an export.
+Brand logos are trademarks of their owners. An export of all icons leaves them out unless you tick **Include brand logos**.

@@ -5,7 +5,7 @@ const path = require('path');
 const assert = require('assert');
 
 const dataDir = path.join(__dirname, '../web/data');
-['glyphs-upper.js', 'glyphs-lower.js', 'glyphs-misc.js', 'glyphs-latin-ext.js', 'glyphs-cyrillic.js', 'glyphs-greek.js', 'glyphs-symbols.js', 'glyphs-styles.js'].forEach((f) => {
+['glyphs-upper.js', 'glyphs-lower.js', 'glyphs-misc.js', 'glyphs-latin-ext.js', 'glyphs-cyrillic.js', 'glyphs-greek.js', 'glyphs-symbols.js', 'glyphs-styles.js', 'glyphs-pixel.js'].forEach((f) => {
   if (fs.existsSync(path.join(dataDir, f))) require(path.join(dataDir, f));
 });
 fs.readdirSync(dataDir).filter((f) => /^icons-|^icon-/.test(f)).forEach((f) => require(path.join(dataDir, f)));
@@ -44,7 +44,8 @@ assert(resE1.anchors.length >= 4, 'E has stem and beak anchors');
 const firstId = resE1.anchors[0].id;
 const resE2 = C.glyphPolys(window.IRIS_GLYPHS.E, { serif: true, glyphOverrides: { E: { serifs: { [firstId]: false } } } }, 'E');
 assert.strictEqual(resE2.anchors[0].active, false, 'per-element serif override turned anchor off');
-assert(resE2.polys.length < resE1.polys.length, 'polygon count reduced when serif toggled off');
+const ink = (polys) => window.IrisOutline.union(polys).reduce((sum, p) => sum + C.area(p), 0);
+assert(ink(resE2.polys) < ink(resE1.polys) - 10, 'the letter loses ink when a serif is toggled off');
 
 // 4. Test Brand 1:1 Lock (never mutates logo silhouette when weight/slant/fillMode/rotate change)
 assert(window.IRIS_ICONS.github && window.IRIS_ICONS.google, 'github and google brand icons exist');
@@ -89,9 +90,29 @@ assert(dashedArrow.polys.length > solidArrow.polys.length, 'dashed stroke splits
 // 6. Typeface & Icon 1:1 Preset Parity + New Foundry Variables tests
 // 6a. Roman broad-nib thin/thick diagonal ductus on Bodoni / Playfair (stressAngle = 0)
 const bodoniA = C.glyphPolys(window.IRIS_GLYPHS.A, { archetype: 'serif', serif: true, serifStyle: 'hairline', cap: 'butt', contrast: 0.84, stressAngle: 0 }, 'A');
-assert(bodoniA.polys.length >= 4, 'Bodoni A renders multi-segment ductus + serifs');
-// First segment of A is thin left upstroke, second is thick right downstroke
-assert(C.area(bodoniA.polys[1]) > C.area(bodoniA.polys[0]) * 2.2, 'Bodoni A right downstroke is >2.2x thicker than left upstroke');
+// Dark runs along one scan line of the merged shape
+const darkRuns = (polys, y) => {
+  const xs = [];
+  for (const p of polys) p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])); });
+  xs.sort((u, v) => u - v);
+  return xs.reduce((out, x, i) => (i % 2 ? [...out, x - xs[i - 1]] : out), []);
+};
+const [thinLeg, thickLeg] = darkRuns(bodoniA.polys, 63.3);
+assert(thickLeg > thinLeg * 2.2, `Bodoni A right downstroke is >2.2x thicker than left upstroke (${thinLeg}, ${thickLeg})`);
+// The counters of A and 4 stay open in the heaviest weight, also in narrow designs
+for (const widthScale of [0.6, 0.8, 1, 1.2]) {
+  for (const ch of 'A4') {
+    const heavy = window.IrisOutline.union(C.glyphPolys(window.IRIS_GLYPHS[ch], { archetype: 'grotesque', serif: false, cap: 'butt', join: 'miter', contrast: 0.05, widthScale, weight: 20 }, ch).polys);
+    assert(heavy.some((p) => C.area(p) < -3), `${ch} keeps its counter at width ${widthScale} in weight 20`);
+  }
+}
+// A slanted broad nib leaves an even outside curve on a heavy C: no dents
+{
+  const c = window.IrisOutline.union(C.glyphPolys(window.IRIS_GLYPHS.C, { archetype: 'serif', serif: true, cap: 'butt', contrast: 0.5, stressAngle: -20, weight: 20 }, 'C').polys)[0];
+  const minX = Math.min(...c.map((q) => q[0])), left = c.filter((q) => q[0] < minX + 14 && q[1] > 15 && q[1] < 75).sort((a, b) => a[1] - b[1]);
+  const deepest = left.findIndex((q) => q[0] === minX);
+  left.forEach((q, i) => { if (i) assert(i <= deepest ? q[0] <= left[i - 1][0] + 0.15 : q[0] >= left[i - 1][0] - 0.15, 'the back of C curves one way only'); });
+}
 
 // 6b. Futura circular O (roundness: 1.15)
 const futuraO = C.glyphPolys(window.IRIS_GLYPHS.O, { archetype: 'geometric', roundness: 1.15, weight: 8 }, 'O');
@@ -110,6 +131,47 @@ const caveB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'handwritten' }, 
 const paciB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'casual' }, 'b');
 assert.notStrictEqual(caveB.adv, paciB.adv, 'handwritten mode is distinct from looped casual script');
 
+// 6c. Letters keep one height, whole corners and clean joins in every weight
+{
+  const bounds = (polys, k) => { const v = polys.flat().map((p) => p[k]); return [Math.min(...v), Math.max(...v)]; };
+  // Loose ends on a merged outline: needles, and corners that jump out and straight back within a hair
+  const looseEnds = (polys, weight) => window.IrisOutline.union(polys).flatMap((p) => {
+    const n = p.length, sign = Math.sign(C.area(p)), found = [];
+    const corners = p.map((b, i) => {
+      const a = p[(i - 1 + n) % n], c = p[(i + 1) % n], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+      return { i, b, t: (Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180 / Math.PI) * sign };
+    }).filter((c) => Math.abs(c.t) > 45);
+    corners.forEach((c, k) => {
+      if (sign > 0 && c.t > 150) found.push('needle at ' + c.b);
+      const d = corners[(k + 1) % corners.length], gap = Math.hypot(d.b[0] - c.b[0], d.b[1] - c.b[1]);
+      if (c.t * d.t < 0 && gap > 0.15 && gap < Math.min(1, weight * 0.3)) found.push('ledge at ' + c.b);
+    });
+    return found;
+  });
+  const sans = { serif: false, archetype: 'grotesque', cap: 'butt', join: 'miter', contrast: 0.05 };
+  const roman = { serif: true, serifStyle: 'bracketed', cap: 'butt', join: 'miter', contrast: 0.5 };
+  for (const [name, base] of [['sans', sans], ['serif', roman]]) {
+    for (const weight of [2.5, 8, 14.5, 20]) {
+      const st = { ...base, weight };
+      for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefhijklmnopqrstuvwxyz0123456789') {
+        const loose = looseEnds(C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).polys, weight);
+        assert.deepStrictEqual(loose, [], `${ch} in ${name} at weight ${weight} has no loose ends`);
+      }
+      const [top, foot] = bounds(C.glyphPolys(window.IRIS_GLYPHS.H, st, 'H').polys, 1);
+      for (const ch of 'BDEFILPRTZ') {
+        const [t, f] = bounds(C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).polys, 1);
+        assert(Math.abs(t - top) < 0.2 && Math.abs(f - foot) < 0.2, `${ch} is as tall as H in ${name} at weight ${weight}`);
+      }
+    }
+  }
+  // The corner where the stem and the top bar meet is filled
+  for (const ch of 'BDPR') {
+    const polys = C.glyphPolys(window.IRIS_GLYPHS[ch], { ...sans, weight: 20 }, ch).polys;
+    const [x0] = bounds(polys, 0), [y0] = bounds(polys, 1);
+    assert(window.IrisOutline.union(polys).flat().some((p) => Math.hypot(p[0] - x0, p[1] - y0) < 0.3), `${ch} has a whole top left corner`);
+  }
+}
+
 // 6d. High x-height tittle clearance on lowercase i
 const tallI = C.glyphPolys(window.IRIS_GLYPHS.i, { xHeightScale: 1.35, tittleStyle: 'square', cap: 'butt', weight: 8 }, 'i');
 assert.strictEqual(tallI.polys.length, 2, 'lowercase i has stem + square tittle');
@@ -123,37 +185,58 @@ assert(heartDuo.secPolys.length > 0 && heartDuo.polys.some((p) => C.area(p) < 0)
 const softBadgeSvg = C.composeSvg(heartDuo, { badge: 'rounded', badgeStyle: 'soft', badgeColor: '#4f46e5', color: '#4f46e5' });
 assert(softBadgeSvg.includes('fill-opacity="0.16"'), 'soft badge renders translucent tinted pill');
 
-// 6f. Star Wars Galactic Hollow, NASA Worm, 8-Bit Pixel, LCD 7-Seg, Horizon-Cut & Overline tests
+// 6f. Galactic outline, tube, 8-Bit Pixel, LCD 7-Seg, Horizon-Cut & Overline tests
 const swHollow = C.textPolys('STAR', { sciFiMode: 'galactic', glyphEffect: 'outline', allCaps: true, spurBar: 9.5, weight: 10 }, window.IRIS_GLYPHS);
-assert(swHollow.polys.some((p) => C.area(p) > 0) && swHollow.polys.some((p) => C.area(p) < 0), 'Star Wars Logo Hollow generates outer + inner hollow union contours');
+assert(swHollow.polys.some((p) => C.area(p) > 0) && swHollow.polys.some((p) => C.area(p) < 0), 'The galactic outline generates outer + inner hollow union contours');
 
-const nasaA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'nasa-worm', cap: 'round' }, 'A');
-assert.strictEqual(nasaA.strokeCount, 1, 'NASA Worm A uses single crossbar-less rounded arch');
+const tubeA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'tube', cap: 'round' }, 'A');
+assert.deepStrictEqual(C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'nasa-worm', cap: 'round' }, 'A').polys, tubeA.polys, 'styles saved under the old mode name still work');
+assert.strictEqual(tubeA.strokeCount, 1, 'tube A uses single crossbar-less rounded arch');
 
 const pixA = C.glyphPolys(window.IRIS_GLYPHS.A, { sciFiMode: 'pixel-8bit' }, 'A');
-assert(pixA.polys.length >= 6 && pixA.polys.every((p) => p.length === 4), '8-bit pixel mode emits crisp axis-aligned pixel rectangles');
+const squareSides = (polys) => polys.every((p) => p.every((a, i) => { const b = p[(i + 1) % p.length]; return Math.abs(a[0] - b[0]) < 0.01 || Math.abs(a[1] - b[1]) < 0.01; }));
+assert(squareSides(pixA.polys) && pixA.polys.flat().length > 14, '8-bit pixel mode draws square steps');
+const pixE = C.glyphPolys(window.IRIS_GLYPHS.E, { sciFiMode: 'pixel-8bit' }, 'E');
+assert(pixE.polys.length === 1, 'pixel rows are merged, so no hairlines show between them');
+for (const ch of [...Object.keys(window.IRIS_GLYPHS), ...Object.keys(window.IRIS_DIACRITIC_MAP)]) {
+  const thin = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'pixel-8bit', weight: 2.5 }, ch);
+  assert(squareSides(thin.polys), `${ch} has square pixels when thin`);
+}
+assert(C.glyphPolys(window.IRIS_GLYPHS.X, { sciFiMode: 'pixel-8bit', weight: 2.5 }, 'X').polys.filter((p) => C.area(p) > 0).length === 1, 'thin pixels that meet at a corner stay joined');
 
 const pixOcto = C.iconPolys(window.IRIS_ICONS.octopus, { fillMode: 'solid', weight: 10, pixelMode: true }, 'octopus');
-assert(pixOcto.polys.length >= 8 && pixOcto.polys.every((p) => p.length === 4), 'icon pixelMode voxelizes non-brand icons into 8-bit pixel runs');
+assert(squareSides(pixOcto.polys) && pixOcto.polys.flat().length > 30, 'icon pixelMode turns non-brand icons into square pixels');
+
+// Solid icons cut smooth holes, flat line ends keep single dots, and crossing outlines fill like in a browser
+const avocado = window.IrisOutline.union(C.iconPolys(window.IRIS_ICONS.avocado, { fillMode: 'solid', weight: 9.5 }, 'avocado').polys).find((p) => C.area(p) < 0);
+const [ax, ay] = [0, 1].map((k) => (Math.min(...avocado.map((p) => p[k])) + Math.max(...avocado.map((p) => p[k]))) / 2);
+const radii = avocado.map((p) => Math.hypot(p[0] - ax, p[1] - ay));
+assert(Math.max(...radii) - Math.min(...radii) < 0.3, 'a round hole in a solid icon is round');
+const dotted = (cap) => window.IrisOutline.union(C.iconPolys(window.IRIS_ICONS['percent-diamond'], { weight: 8, cap, join: 'miter' }, 'percent-diamond').polys).filter((p) => C.area(p) > 0).length;
+assert.strictEqual(dotted('butt'), dotted('round'), 'dots survive flat line ends');
+const crossed = C.parseSvgPath('M4 4h10v10h-10zM10 10h10v10h-10z', 24, 24);
+assert.strictEqual(crossed.polys.length, 1, 'two crossing squares make one shape without a hole');
+const book = C.iconPolys(window.IRIS_ICONS['book-headphones'], { weight: 8, cornerSharpness: 1 }, 'book-headphones').polys.flat();
+assert(book.some((p) => Math.abs(p[1] - Math.max(...book.map((q) => q[1]))) < 0.01 && p[0] > 60) && book.some((p) => Math.abs(p[1] - Math.max(...book.map((q) => q[1]))) < 0.01 && p[0] < 50), 'sharpened icons keep straight sides level');
 
 const lcd8 = C.glyphPolys(window.IRIS_GLYPHS['8'], { sciFiMode: 'lcd-7seg' }, '8');
 assert.strictEqual(lcd8.strokeCount, 8, 'LCD 14-segment mode maps 8 to digital LED segments');
 
 const bladeS = C.glyphPolys(window.IRIS_GLYPHS.S, { glyphEffect: 'horizon-cut', weight: 10 }, 'S');
-assert(bladeS.polys.length > 2, 'Blade Runner horizon-cut slices glyph across horizontal speed bands');
+assert(bladeS.polys.length > 2, 'horizon-cut slices glyph across horizontal speed bands');
 
 const stTitle = C.textPolys('STRANGER', { topBar: 'overline', weight: 9 }, window.IRIS_GLYPHS);
 const minStY = Math.min(...stTitle.polys.flat().map((p) => p[1]));
-assert(minStY <= 6.5, 'Stranger Things overline adds banner bar at y=4');
+assert(minStY <= 6.5, 'an overline adds banner bar at y=4');
 
-// 6g. 1:1 Preset parity checks: Galactic/NASA 'D' clockwise bowl, multi-line overline, Split Solid-Head cutouts
+// 6g. 1:1 Preset parity checks: Galactic and tube 'D' clockwise bowl, multi-line overline, Split Solid-Head cutouts
 const swD = C.glyphPolys(window.IRIS_GLYPHS.D, { sciFiMode: 'galactic', cap: 'butt', weight: 10 }, 'D');
 const swDX = swD.polys.flat().map((p) => p[0]);
 assert(Math.max(...swDX) - Math.min(...swDX) >= 35, 'Galactic D bowl spans full right side');
 
-const nasaD = C.glyphPolys(window.IRIS_GLYPHS.D, { sciFiMode: 'nasa-worm', cap: 'round', weight: 10 }, 'D');
-const nasaDX = nasaD.polys.flat().map((p) => p[0]);
-assert(Math.max(...nasaDX) - Math.min(...nasaDX) >= 35, 'NASA Worm D bowl spans full right side');
+const tubeD = C.glyphPolys(window.IRIS_GLYPHS.D, { sciFiMode: 'tube', cap: 'round', weight: 10 }, 'D');
+const tubeDX = tubeD.polys.flat().map((p) => p[0]);
+assert(Math.max(...tubeDX) - Math.min(...tubeDX) >= 35, 'tube D bowl spans full right side');
 
 const splitArrow = C.iconPolys(window.IRIS_ICONS['circle-arrow-right'], { fillMode: 'outline', weight: 7.5, partStyle: 'solid-head' }, 'circle-arrow-right');
 assert(splitArrow.polys.some((p) => C.area(p) < 0), 'Split solid-head preserves interior cutout arrow inside solid head');
@@ -166,17 +249,33 @@ for (const rk of ['ban', 'search', 'peace-symbol', 'clock-wall']) {
 const banSplit = C.iconPolys(window.IRIS_ICONS.ban, { fillMode: 'outline', weight: 7.5, partStyle: 'solid-head' }, 'ban');
 assert(!banSplit.polys.some((p) => C.area(p) < 0), 'ban slash stays positive in Split Solid-Head mode');
 
-// 6i. Complete 26-letter Galactic + NASA Worm + Punctuation LCD coverage & Tron clean inline
+// 6i. Complete 26-letter Galactic + tube + Punctuation LCD coverage & clean inline
 for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
   const gSw = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'galactic', glyphEffect: 'outline', weight: 10 }, ch);
   assert(gSw.polys.length >= 1, `Galactic hollow renders ${ch}`);
 }
 for (const ch of 'JQXZ') {
-  const gNw = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'nasa-worm', cap: 'round', weight: 10 }, ch);
-  assert(gNw.polys.length >= 1, `NASA Worm renders ${ch}`);
+  const gNw = C.glyphPolys(window.IRIS_GLYPHS[ch], { sciFiMode: 'tube', cap: 'round', weight: 10 }, ch);
+  assert(gNw.polys.length >= 1, `tube renders ${ch}`);
 }
 const tronQ = C.glyphPolys(window.IRIS_GLYPHS.Q, { glyphEffect: 'inline', weight: 11.2 }, 'Q');
-assert(tronQ.polys.length <= 4, 'Tron inline Q renders clean continuous dual-rail without center confetti specks');
+assert(tronQ.polys.length <= 4, 'an inline Q renders clean continuous dual-rail without center confetti specks');
+
+// 6j. Proportions taken from type design: overshoot, own widths per letter, letter forms, bold growth
+{
+  const box = (st, ch, k) => { const v = C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).polys.flat().map((p) => p[k]); return [Math.min(...v), Math.max(...v)]; };
+  const sans = { serif: false, archetype: 'grotesque', cap: 'butt', join: 'miter' };
+  const flat = box({ ...sans, overshoot: 0 }, 'O', 1), round = box(sans, 'O', 1), H = box(sans, 'H', 1);
+  assert(Math.abs(flat[0] - H[0]) < 0.1 && Math.abs(flat[1] - H[1]) < 0.1, 'without overshoot O is as tall as H');
+  assert(round[0] < H[0] - 0.5 && round[1] > H[1] + 0.5 && round[1] - H[1] < 2, 'O rises a little past H at both ends');
+  const adv = (st, ch) => C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).adv;
+  assert(Math.abs(adv({ ...sans, fit: { H: [1, 2, 3] } }, 'H') - adv(sans, 'H') - 5) < 0.01, 'a letter can have its own space on each side');
+  assert(adv({ ...sans, fit: { H: [1.2] } }, 'H') > adv(sans, 'H') * 1.15, 'a letter can have its own width');
+  assert(box({ ...sans, forms: { J: 'descending' } }, 'J', 1)[1] > H[1] + 5, 'forms picks another drawing for a letter');
+  const wide = (st, ch) => { const [a, b] = box({ ...sans, ...st }, ch, 0); return b - a; };
+  assert(wide({ weight: 14.5, boldGain: 0.6 }, 'I') < wide({ weight: 14.5 }, 'I') - 1.5, 'boldGain slows how fast stems grow');
+  assert(Math.abs(wide({ weight: 8, boldGain: 0.6 }, 'I') - wide({ weight: 8 }, 'I')) < 0.01, 'boldGain leaves Regular alone');
+}
 
 // 7. Outline optimizer: overlapping polygons become few curves that stay on the drawn shape
 const O = global.IrisOutline;
