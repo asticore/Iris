@@ -10,16 +10,14 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
     [[40,75],[68,75]]
   ] },
   "æ": { w: 76, script: "latin-ext", s: [
-    [["arc",25,53,13,11,205,360],[38,75]],
-    [[38,56],[23,56],["arc",23,65.5,12,9.5,270,90],[38,75]],
+    [["arc",25,53,13,11,212,360],[38,58.5]],
+    [[38,57],["cub",28,57,11,57,11,66.3],["cub",11,72,16,75,22,75],["cub",31,75,38,68,38,58.5]],
     [[38,58.5],[66,58.5],["arc",52,58.5,14,16.5,360,45]]
   ] },
   "Œ": { w: 80, script: "latin-ext", s: [
+    [[68,15],[34,15],["arc",34,45,24,30,270,90],[68,75]],
     [[44,15],[44,75]],
-    [["arc",28,45,18,30,333,27]],
-    [[44,15],[68,15]],
-    [[44,45],[63,45]],
-    [[44,75],[68,75]]
+    [[44,45],[63,45]]
   ] },
   "œ": { w: 76, script: "latin-ext", s: [
     [["arc",24,58.5,14,16.5,0,360]],
@@ -71,7 +69,7 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
     [[30,31],[52,31]]
   ] },
   "ı": { w: 32, script: "latin-ext", s: [
-    [[24,42],[24,75]]
+    [[16,42],[16,75]]
   ] },
 
   // Currencies & European punctuation / math symbols
@@ -95,12 +93,12 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
     [[28,33],[28,84]]
   ] },
   "¡": { w: 24, script: "latin-ext", s: [
-    [[12,27],[12,29]],
+    [["arc",12,28,3,3,0,360]],
     [[12,44],[12,87]]
   ] },
   "¿": { w: 44, script: "latin-ext", s: [
-    [[22,27],[22,29]],
-    [[22,44],[22,52],[9,64],[9,71],["arc",22,71,13,16,180,0]]
+    [["arc",22,28,3,3,0,360]],
+    [[22,44],["cub",22,56.5,13.5,59,9.9,64],["arc",22,71,14,14,150,-15]]
   ] },
   "«": { w: 52, script: "latin-ext", s: [
     [[26,44],[12,58.5],[26,73]],
@@ -128,8 +126,8 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
   ] },
   "÷": { w: 48, script: "latin-ext", s: [
     [[10,48],[38,48]],
-    [[24,31],[24,33]],
-    [[24,63],[24,65]]
+    [["arc",24,32,3,3,0,360]],
+    [["arc",24,64,3,3,0,360]]
   ] },
   "–": { w: 52, script: "latin-ext", s: [
     [[10,45],[42,45]]
@@ -142,6 +140,7 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
 // Dynamic diacritic composition map: accentedChar -> [baseChar, accentName]
 window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   // Uppercase Western, Central, Northern, Eastern European & Turkish
+  "Ё": ["Е", "umlaut"], "ё": ["е", "umlaut"], "Ї": ["І", "umlaut"], "ї": ["і", "umlaut"], "Й": ["И", "breve"], "й": ["и", "breve"],
   "À": ["A", "grave"],
   "Á": ["A", "acute"],
   "Â": ["A", "circumflex"],
@@ -169,7 +168,7 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "Ĝ": ["G", "circumflex"],
   "Ğ": ["G", "breve"],
   "Ġ": ["G", "dot"],
-  "Ģ": ["G", "cedilla"],
+  "Ģ": ["G", "comma-below"],
   "Ĥ": ["H", "circumflex"],
   "Ì": ["I", "grave"],
   "Í": ["I", "acute"],
@@ -181,13 +180,13 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "Į": ["I", "ogonek"],
   "İ": ["I", "dot"],
   "Ĵ": ["J", "circumflex"],
-  "Ķ": ["K", "cedilla"],
+  "Ķ": ["K", "comma-below"],
   "Ĺ": ["L", "acute"],
-  "Ļ": ["L", "cedilla"],
-  "Ľ": ["L", "caron"],
+  "Ļ": ["L", "comma-below"],
+  "Ľ": ["L", "caron-side"],
   "Ñ": ["N", "tilde"],
   "Ń": ["N", "acute"],
-  "Ņ": ["N", "cedilla"],
+  "Ņ": ["N", "comma-below"],
   "Ň": ["N", "caron"],
   "Ò": ["O", "grave"],
   "Ó": ["O", "acute"],
@@ -198,7 +197,7 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "Ŏ": ["O", "breve"],
   "Ő": ["O", "double-acute"],
   "Ŕ": ["R", "acute"],
-  "Ŗ": ["R", "cedilla"],
+  "Ŗ": ["R", "comma-below"],
   "Ř": ["R", "caron"],
   "Ś": ["S", "acute"],
   "Ŝ": ["S", "circumflex"],
@@ -240,7 +239,7 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "ĉ": ["c", "circumflex"],
   "ċ": ["c", "dot"],
   "č": ["c", "caron"],
-  "ď": ["d", "caron"],
+  "ď": ["d", "caron-side"],
   "è": ["e", "grave"],
   "é": ["e", "acute"],
   "ê": ["e", "circumflex"],
@@ -253,7 +252,7 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "ĝ": ["g", "circumflex"],
   "ğ": ["g", "breve"],
   "ġ": ["g", "dot"],
-  "ģ": ["g", "cedilla"],
+  "ģ": ["g", "comma-above"],
   "ĥ": ["h", "circumflex"],
   "ì": ["ı", "grave"],
   "í": ["ı", "acute"],
@@ -262,15 +261,15 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "ĩ": ["ı", "tilde"],
   "ī": ["ı", "macron"],
   "ĭ": ["ı", "breve"],
-  "į": ["ı", "ogonek"],
+  "į": ["i", "ogonek"],
   "ĵ": ["j", "circumflex"],
-  "ķ": ["k", "cedilla"],
+  "ķ": ["k", "comma-below"],
   "ĺ": ["l", "acute"],
-  "ļ": ["l", "cedilla"],
-  "ľ": ["l", "caron"],
+  "ļ": ["l", "comma-below"],
+  "ľ": ["l", "caron-side"],
   "ñ": ["n", "tilde"],
   "ń": ["n", "acute"],
-  "ņ": ["n", "cedilla"],
+  "ņ": ["n", "comma-below"],
   "ň": ["n", "caron"],
   "ò": ["o", "grave"],
   "ó": ["o", "acute"],
@@ -281,14 +280,14 @@ window.IRIS_DIACRITIC_MAP = Object.assign(window.IRIS_DIACRITIC_MAP || {}, {
   "ŏ": ["o", "breve"],
   "ő": ["o", "double-acute"],
   "ŕ": ["r", "acute"],
-  "ŗ": ["r", "cedilla"],
+  "ŗ": ["r", "comma-below"],
   "ř": ["r", "caron"],
   "ś": ["s", "acute"],
   "ŝ": ["s", "circumflex"],
   "ş": ["s", "cedilla"],
   "š": ["s", "caron"],
   "ţ": ["t", "cedilla"],
-  "ť": ["t", "caron"],
+  "ť": ["t", "caron-side"],
   "ù": ["u", "grave"],
   "ú": ["u", "acute"],
   "û": ["u", "circumflex"],

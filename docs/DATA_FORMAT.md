@@ -9,6 +9,9 @@ shadow...) works on every glyph and icon.
 - `["arc", cx, cy, rx, ry, a0, a1]` elliptical arc expanded into points. Angles in degrees,
   0 = right (+x), 90 = down (+y), angles increase clockwise on screen. a0 -> a1 direction is
   the walk direction (a1 < a0 walks counter-clockwise on screen).
+- `["cub", x1, y1, x2, y2, x3, y3]` cubic curve from the last point to `x3, y3`, with two control
+  points as in SVG `C`. Use it for script letters and swashes.
+- `["comma", cx, cy]` a comma-shaped mark. A fourth item, `1`, turns it upside down. It is the only item of its stroke.
 - `"z"` as the LAST item closes the polyline into a loop.
 
 ## Glyphs (`web/data/glyphs-*.js`)
@@ -26,6 +29,10 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
   serifs to open-stroke ends that sit on a guide and run steeply vertical.
 - Round letters: use `arc` items (full circle = `["arc",cx,cy,rx,ry,0,360]`, one stroke, no "z" needed).
 - `k` = optional pen scale for one glyph, such as `0.6` for a superscript figure.
+- A full circle with a radius of 5 or less is a dot. The engine draws it as a shape whose size follows
+  the weight, so its own radius only matters for its proportion to other dots.
+- Capitals, x-height and baseline stay at the same height in every weight: strokes grow inwards.
+- A stroke that ends on another stroke joins it there. Let it end on the centre line of that stroke.
 - Default pen is ~8 units wide, so keep strokes >= 14 units apart or counters will fill in.
 
 ## Icons (`web/data/icons-*.js`)

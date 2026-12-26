@@ -44,7 +44,8 @@ assert(resE1.anchors.length >= 4, 'E has stem and beak anchors');
 const firstId = resE1.anchors[0].id;
 const resE2 = C.glyphPolys(window.IRIS_GLYPHS.E, { serif: true, glyphOverrides: { E: { serifs: { [firstId]: false } } } }, 'E');
 assert.strictEqual(resE2.anchors[0].active, false, 'per-element serif override turned anchor off');
-assert(resE2.polys.length < resE1.polys.length, 'polygon count reduced when serif toggled off');
+const ink = (polys) => window.IrisOutline.union(polys).reduce((sum, p) => sum + C.area(p), 0);
+assert(ink(resE2.polys) < ink(resE1.polys) - 10, 'the letter loses ink when a serif is toggled off');
 
 // 4. Test Brand 1:1 Lock (never mutates logo silhouette when weight/slant/fillMode/rotate change)
 assert(window.IRIS_ICONS.github && window.IRIS_ICONS.google, 'github and google brand icons exist');
@@ -109,6 +110,47 @@ assert(window.IRIS_BLACKLETTER_GLYPHS.H && window.IRIS_BLACKLETTER_GLYPHS.m && w
 const caveB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'handwritten' }, 'b');
 const paciB = C.glyphPolys(window.IRIS_GLYPHS.b, { scriptMode: 'casual' }, 'b');
 assert.notStrictEqual(caveB.adv, paciB.adv, 'handwritten mode is distinct from looped casual script');
+
+// 6c. Letters keep one height, whole corners and clean joins in every weight
+{
+  const bounds = (polys, k) => { const v = polys.flat().map((p) => p[k]); return [Math.min(...v), Math.max(...v)]; };
+  // Loose ends on a merged outline: needles, and corners that jump out and straight back within a hair
+  const looseEnds = (polys, weight) => window.IrisOutline.union(polys).flatMap((p) => {
+    const n = p.length, sign = Math.sign(C.area(p)), found = [];
+    const corners = p.map((b, i) => {
+      const a = p[(i - 1 + n) % n], c = p[(i + 1) % n], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+      return { i, b, t: (Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180 / Math.PI) * sign };
+    }).filter((c) => Math.abs(c.t) > 45);
+    corners.forEach((c, k) => {
+      if (sign > 0 && c.t > 150) found.push('needle at ' + c.b);
+      const d = corners[(k + 1) % corners.length], gap = Math.hypot(d.b[0] - c.b[0], d.b[1] - c.b[1]);
+      if (c.t * d.t < 0 && gap > 0.1 && gap < Math.min(1, weight * 0.3)) found.push('ledge at ' + c.b);
+    });
+    return found;
+  });
+  const sans = { serif: false, archetype: 'grotesque', cap: 'butt', join: 'miter', contrast: 0.05 };
+  const roman = { serif: true, serifStyle: 'bracketed', cap: 'butt', join: 'miter', contrast: 0.5 };
+  for (const [name, base] of [['sans', sans], ['serif', roman]]) {
+    for (const weight of [2.5, 8, 14.5, 20]) {
+      const st = { ...base, weight };
+      for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefhijklmnopqrstuvwxyz0123456789') {
+        const loose = looseEnds(C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).polys, weight);
+        assert.deepStrictEqual(loose, [], `${ch} in ${name} at weight ${weight} has no loose ends`);
+      }
+      const [top, foot] = bounds(C.glyphPolys(window.IRIS_GLYPHS.H, st, 'H').polys, 1);
+      for (const ch of 'BDEFILPRTZ') {
+        const [t, f] = bounds(C.glyphPolys(window.IRIS_GLYPHS[ch], st, ch).polys, 1);
+        assert(Math.abs(t - top) < 0.2 && Math.abs(f - foot) < 0.2, `${ch} is as tall as H in ${name} at weight ${weight}`);
+      }
+    }
+  }
+  // The corner where the stem and the top bar meet is filled
+  for (const ch of 'BDPR') {
+    const polys = C.glyphPolys(window.IRIS_GLYPHS[ch], { ...sans, weight: 20 }, ch).polys;
+    const [x0] = bounds(polys, 0), [y0] = bounds(polys, 1);
+    assert(window.IrisOutline.union(polys).flat().some((p) => Math.hypot(p[0] - x0, p[1] - y0) < 0.3), `${ch} has a whole top left corner`);
+  }
+}
 
 // 6d. High x-height tittle clearance on lowercase i
 const tallI = C.glyphPolys(window.IRIS_GLYPHS.i, { xHeightScale: 1.35, tittleStyle: 'square', cap: 'butt', weight: 8 }, 'i');
