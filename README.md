@@ -60,9 +60,9 @@ Both checks run on every pull request.
 
 ## Licences
 Iris's code and own drawings are MIT. The icon set also includes artwork from Font Awesome Free (CC BY 4.0),
-Lucide (ISC) and Simple Icons (CC0). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the full notices,
+Lucide (ISC), Phosphor and Tabler (MIT), Material Design Icons (Apache 2.0) and Simple Icons (CC0). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the full notices,
 and every export carries the credits it needs.
 
 Typefaces you export are yours to license. The default choice is the SIL Open Font License, and its text goes in the zip.
 
-Brand logos are trademarks of their owners. Untick **Include brand logos** to leave them out of an export.
+Brand logos are trademarks of their owners. An export of all icons leaves them out unless you tick **Include brand logos**.

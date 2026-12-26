@@ -150,5 +150,5 @@
   "text-wrap": {"l":"Text Wrap","t":"text-wrap text typography typesetting formatting writing lines paragraph words break","s":[["sp","m16 16-3 3 3 3",24,24],["sp","M3 12h14.5a1 1 0 0 1 0 7H13",24,24],["sp","M3 19h6",24,24],["sp","M3 5h18",24,24]]},
   "type-outline": {"l":"Type Outline","t":"type-outline alphabet character text font typography silhouette profile contour stroke line","s":[["sp","M14 16.5a.5.5 0 0 0 .5.5h.5a2 2 0 0 1 0 4H9a2 2 0 0 1 0-4h.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 0-.5.5V8a2 2 0 0 1-4 0V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-.5a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 0-.5.5Z",24,24]]},
   "type": {"l":"Type","t":"type alphabet character text font typography","s":[["sp","M12 4v16",24,24],["sp","M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2",24,24],["sp","M9 20h6",24,24]]},
-  "whole-word": {"l":"Whole Word","t":"whole-word alphabet character text font typography selection letters characters","s":[["c",34.17,50,9.5,0],["sp","M10 9v6",24,24],["c",65.83,50,9.5,0],["sp","M14 7v8",24,24],["sp","M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1",24,24]]},
+  "whole-word": {"l":"Whole Word","t":"whole-word alphabet character text font typography selection letters characters","s":[["c",34.17,50,9.5,0],["sp","M10 9v6",24,24],["c",65.83,50,9.5,0],["sp","M14 7v8",24,24],["sp","M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1",24,24]]}
 });

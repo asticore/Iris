@@ -597,7 +597,7 @@
       overrides: {},
       kit: [], // icons picked for a kit
       scope: 'all', // what a whole-set export contains: 'all' | 'kit' | 'shown'
-      brands: true, // include brand logos when exporting everything
+      brands: false, // include brand logos when exporting everything
     },
     type: {
       style: Object.assign({}, TYPE_PRESETS['Times New Roman']),

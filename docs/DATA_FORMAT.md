@@ -58,4 +58,6 @@ Object.assign(window.IRIS_GLYPHS = window.IRIS_GLYPHS || {}, {
   Never change, reuse or remove a code: published kits depend on them. `npm run check` fails if one moves.
 - `web/data/icon-aliases.js` lists other names for an icon, so one drawing is stored once.
   `node tools/gen-aliases.js <folder>` rebuilds it from an unpacked `@fortawesome/fontawesome-free` package.
+- `by` names the project an icon's artwork comes from (`iris`, `fa`, `lucide`, `phosphor`, `tabler`, `mdi`).
+  Leave it out when the artwork is a plain copy from Font Awesome, Lucide or Simple Icons.
 - Artwork from another project must be listed in `web/js/licenses.js` and `THIRD_PARTY_NOTICES.md`.

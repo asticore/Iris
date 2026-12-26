@@ -5004,5 +5004,14 @@ window.IRIS_ICON_CODES = {
   "waves-ladder": 0xf389,
   "waves-vertical": 0xf38a,
   "waves": 0xf38b,
-  "zodiac-aquarius": 0xf38c
+  "zodiac-aquarius": 0xf38c,
+  "c-lang": 0xf38d,
+  "r-lang": 0xf38e,
+  "css3-alt": 0xf38f,
+  "signal-brand": 0xf390,
+  "hand-sparkles": 0xf391,
+  "bell-concierge": 0xf392,
+  "wave-square": 0xf393,
+  "face-tired": 0xf394,
+  "compass-drafting": 0xf395
 };
