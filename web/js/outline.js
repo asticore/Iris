@@ -14,6 +14,24 @@
   const TOL = 0.06; // max distance from the drawn points, in 1/100 em
   const MID_TOL = 0.17; // max distance from the middle of a drawn chord
 
+  const SLIVER = 0.45; // specks and slits narrower than this, in 1/100 em, are dropped
+
+  function perimeter(p) {
+    let l = 0;
+    for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; l += Math.hypot(q.X - p[i].X, q.Y - p[i].Y); }
+    return l / SCALE;
+  }
+
+  // Drop points where the edge runs out and straight back, a spike without any width
+  function noNeedles(p) {
+    for (let i = 0; i < p.length && p.length > 3; i++) {
+      const a = p[(i + p.length - 1) % p.length], b = p[i], c = p[(i + 1) % p.length];
+      const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1], l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+      if (l < 1e-12 || (ux * vx + uy * vy < 0 && Math.abs(ux * vy - uy * vx) / l < 0.03)) { p.splice(i, 1); i = Math.max(-1, i - 2); }
+    }
+    return p;
+  }
+
   /** Merge polygons (nonzero winding) into non-overlapping contours. */
   function union(polys) {
     const paths = [];
@@ -28,8 +46,9 @@
     const nz = ClipperLib.PolyFillType.pftNonZero;
     c.Execute(ClipperLib.ClipType.ctUnion, out, nz, nz);
     return ClipperLib.Clipper.CleanPolygons(out, 0.025 * SCALE)
-      .filter((p) => p.length >= 3 && Math.abs(ClipperLib.Clipper.Area(p)) > 0.02 * SCALE * SCALE)
-      .map((p) => p.map((q) => [q.X / SCALE, q.Y / SCALE]));
+      .filter((p) => p.length >= 3 && Math.abs(ClipperLib.Clipper.Area(p)) > Math.max(0.02, SLIVER * perimeter(p) / 2) * SCALE * SCALE)
+      .map((p) => noNeedles(p.map((q) => [q.X / SCALE, q.Y / SCALE])))
+      .filter((p) => p.length >= 3);
   }
 
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];

@@ -88,7 +88,7 @@ async function save(page, button) {
     assert(lag < 400, `page stays responsive during export (${Math.round(lag)} ms)`);
     await p.click('#job-cancel');
     assert(await p.isHidden('#job'), 'export can be cancelled');
-    await p.uncheck('#exp-brands');
+    assert(!(await p.isChecked('#exp-brands')), 'brand logos stay out unless asked for');
     const full = await save(p, 'zip');
     assert(full.data.length < 20e6, `full kit without brands is under 20 MB (${full.data.length})`);
     console.log('full kit without brands', (full.data.length / 1e6).toFixed(1), 'MB');

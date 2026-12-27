@@ -13,6 +13,11 @@ const isRole = (v) => typeof v === 'string' && /^@(head|body|detail)$/.test(v);
 function pts(arr, where) {
   for (const p of arr) {
     if (p === 'z' || isRole(p)) continue;
+    if (Array.isArray(p) && (p[0] === 'cub' || p[0] === 'comma')) {
+      const n = p.length - 1;
+      if (!p.slice(1).every(num) || (p[0] === 'cub' ? n !== 6 : n !== 2 && n !== 3)) { console.error('bad ' + p[0], where, JSON.stringify(p)); bad++; }
+      continue;
+    }
     if (Array.isArray(p) && p[0] === 'arc') { if (p.length !== 7 || !p.slice(1).every(num)) { console.error('bad arc', where, JSON.stringify(p)); bad++; } continue; }
     if (!(Array.isArray(p) && p.length === 2 && p.every(num))) { console.error('bad pt', where, JSON.stringify(p)); bad++; }
   }
